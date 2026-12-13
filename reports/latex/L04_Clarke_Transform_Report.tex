@@ -1,0 +1,198 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 12pt,
+    afterskip = 6pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 9pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 6pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第4课：Clarke变换与逆变换报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.25}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第4课：Clarke变换与逆变换仿真报告}
+\end{center}
+\vspace{0.3em}
+
+\section{研究目标与建模边界}
+
+\subsection{学习与建模目标}
+本课为坐标变换子系统（M03）的上半部分，目标包括：
+\begin{enumerate}
+  \item 理解三相静止坐标系（$3s$：$a, b, c$）向两相正交静止坐标系（$2s$：$\alpha, \beta$）降维与正交化的几何本质；
+  \item 掌握等幅值（$2/3$）约定下的 Clarke 正变换、逆变换及工程两相采样化简公式；
+  \item 在 Simulink 中使用基础数学模块搭建可复用白箱子系统 \textrm{Clarke\_\allowbreak{}3s\_\allowbreak{}to\_\allowbreak{}2s} 与 \textrm{InvClarke\_\allowbreak{}2s\_\allowbreak{}to\_\allowbreak{}3s}，完成闭环重构误差检验，并与袁雷教材随书模型 \textrm{Chap1/Clark.slx} 对标。
+\end{enumerate}
+
+\subsection{建模假设与适用限制}
+本课主模型面向星形（Y）接法且无中线的三相对称系统（满足 $i_a + i_b + i_c = 0$），\textbf{采用 2 行简化 Clarke 矩阵，不显式计算零序分量 $i_0$}。若应用于带中线接地、单相接地故障或含零序分量的三相不平衡场合，须扩展为第 4.1 节所述的完整 $3\times 3$ 变换矩阵。
+
+\section{Clarke 变换数学原理与工程化简}
+
+\subsection{等幅值（$2/3$）正变换与逆变换矩阵}
+令 $\alpha$ 轴与定子 A 相轴线重合，$\beta$ 轴超前 $\alpha$ 轴 $90^\circ$。在等幅值约定下，三相静止量向两相静止量的 Clarke 正变换（$3s \to 2s$）为：
+\begin{equation}
+  \begin{bmatrix} i_\alpha \\ i_\beta \end{bmatrix}
+  = \frac{2}{3}
+  \begin{bmatrix}
+    1 & -\dfrac{1}{2} & -\dfrac{1}{2} \\[8pt]
+    0 & \dfrac{\sqrt{3}}{2} & -\dfrac{\sqrt{3}}{2}
+  \end{bmatrix}
+  \begin{bmatrix} i_a \\ i_b \\ i_c \end{bmatrix}
+\end{equation}
+对应的 Clarke 逆变换（$2s \to 3s$）为：
+\begin{equation}
+  \begin{bmatrix} i_a \\ i_b \\ i_c \end{bmatrix}
+  =
+  \begin{bmatrix}
+    1 & 0 \\[6pt]
+    -\dfrac{1}{2} & \dfrac{\sqrt{3}}{2} \\[8pt]
+    -\dfrac{1}{2} & -\dfrac{\sqrt{3}}{2}
+  \end{bmatrix}
+  \begin{bmatrix} i_\alpha \\ i_\beta \end{bmatrix}
+\end{equation}
+
+\subsection{无中线系统的工程两相采样化简}
+当定子三相绕组为无中线星形连接时，由基尔霍夫电流定律知 $i_c = -(i_a + i_b)$。将其代入式 (1) 即可消去 $i_c$，得到只需测量两相电流的简化形式：
+\begin{equation}
+  i_\alpha = i_a, \qquad i_\beta = \frac{1}{\sqrt{3}}\!\left(i_a + 2i_b\right)
+\end{equation}
+
+\section{Simulink 建模、随书对标与仿真验证}
+
+\subsection{与袁雷随书模型（\textrm{Chap1/Clark.slx}）对标}
+经检查袁雷教材随书模型 \textrm{Chap1/Clark.slx} 内部表达式，其正变换与逆变换均采用与式 (1)、式 (2) 完全一致的等幅值（$2/3$）约定。差异在于：\textrm{Chap1/Clark.slx} 使用了早期 \textrm{Fcn} 模块且未做重构误差定量检验；本课模型 \textrm{L04\_\allowbreak{}Clarke\_\allowbreak{}Transform.slx} 全部采用代码生成友好的基础 \textrm{Sum} 与 \textrm{Gain} 模块搭建白箱子系统，并增加了 $e_{abc} = i_{abc} - i_{abc,\mathrm{rec}}$ 误差监测回路。
+
+\subsection{仿真配置与定量验收结果}
+求解器选用 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，统计窗口 $t \in [0,\ 40]~\mathrm{ms}$；输入为 $50~\mathrm{Hz}$、幅值 $\underline{2.0~\mathrm{A}}$ 的三相对称正弦电流。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。纯黑白三联仿真波形如图 1 所示，定量验收结果见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L04_Clarke_BW.pdf}
+  \caption{Clarke 正变换、逆变换及三相电流重构误差时域仿真波形}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 4 课 Clarke 变换与逆变换闭环仿真定量验收（统计窗口：$0\sim 40~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收指标} & \textbf{理论值} & \textbf{Simulink 仿真值} & \textbf{验收结论} \\
+    \midrule
+    $\max|i_\alpha - i_a|$ / $\mathrm{A}$ & 0 & \underline{$1.11\times 10^{-15}$} & 对称时 $i_\alpha$ 与 $i_a$ 严格重合 \\
+    $i_\alpha$ 幅值 / $\mathrm{A}$ & 2.0000 & \underline{2.0000} & 等幅值特性满足 \\
+    $i_\beta$ 幅值 / $\mathrm{A}$ & 2.0000 & \underline{2.0000} & 与 $i_\alpha$ 正交（滞后 $90^\circ$） \\
+    逆变换最大重构误差 $\max|e_{abc}|$ / $\mathrm{A}$ & 0 & \underline{$1.11\times 10^{-15}$} & 双精度机器零误差，无损可逆 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+针对本课讨论中重点梳理的三个核心薄弱环节，现系统归纳如下：
+
+\subsection{盲区 1：三相不平衡（$i_a + i_b + i_c \neq 0$）与零轴 $i_0$ 的物理意义}
+\textbf{结论：2 行 Clarke 变换无法无损还原含零序分量的三相不平衡信号。}例如当 $i_a = i_b = i_c = 1~\mathrm{A}$ 时，代入式 (1) 得 $i_\alpha = 0,\ i_\beta = 0$，经逆变换还原后变为全零，$1~\mathrm{A}$ 的共模偏置完全丢失。
+
+从三维几何看，正常无中线系统因满足 $i_a + i_b + i_c = 0$，其电流点被严格约束在三维空间内的一张二维平面上，可用 $(\alpha,\beta)$ 无损描述；一旦出现共模/零序分量，必须引入垂直于该平面的零轴分量：
+\begin{equation}
+  i_0 = \frac{1}{3}\!\left(i_a + i_b + i_c\right)
+\end{equation}
+完整 $3\times 3$ 逆变换在式 (2) 各行末尾均加上 $i_0$，即可实现任意三相信号的无损重构。\textbf{重要工程伏笔}：第 14 课 SVPWM 所生成的马鞍波本质上是在三相电压中主动注入了零序电压 $u_0$；因为 $u_0$ 在 Clarke 投影下为零、不产生旋转磁场，却可将直流母线电压利用率提升 $\underline{15.47\%}$。
+
+\subsection{盲区 2：正变换乘 $2/3$，为何逆变换不乘 $3/2$ 而是乘 $1$？}
+将式 (1) 记为 $C = \frac{2}{3}M$，其中纯几何投影矩阵 $M = \begin{bmatrix} 1 & -1/2 & -1/2 \\ 0 & \sqrt{3}/2 & -\sqrt{3}/2 \end{bmatrix}$。直接计算 $M M^{\mathrm{T}}$：
+\begin{equation}
+  M M^{\mathrm{T}} =
+  \begin{bmatrix}
+    1^2 + \left(-\frac{1}{2}\right)^2 + \left(-\frac{1}{2}\right)^2 & 0 \\[6pt]
+    0 & \left(\frac{\sqrt{3}}{2}\right)^2 + \left(-\frac{\sqrt{3}}{2}\right)^2
+  \end{bmatrix}
+  = \frac{3}{2}I_2
+\end{equation}
+可见 \textbf{$M M^{\mathrm{T}}$ 本身已自带系数 $3/2$}。因此取逆变换矩阵 $C^{-1} = 1\cdot M^{\mathrm{T}}$ 时，恰有 $C C^{-1} = \frac{2}{3}\cdot\frac{3}{2}I_2 = I_2$，系数恰好抵消。而在等功率变换中，正、逆变换各乘 $\sqrt{2/3}$，乘积仍为 $2/3$，同样与 $3/2$ 抵消。
+
+\subsection{盲区 3：工程中两相采样 vs 三相采样的取舍对比}
+两种硬件采样方案的工程对比见表 2。\textbf{选型原则：低成本通用调速常用两相采样；而对功能安全、抗干扰及高占空比性能有严苛要求的场合（如新能源电驱、航空、医疗血泵），应优先采用三相采样。}
+
+\begin{table}[htbp]
+  \centering
+  \caption{工程中两相电流采样与三相电流采样方案对比}
+  \zihao{5}
+  \begin{tabular}{p{2.6cm}p{5.8cm}p{6.4cm}}
+    \toprule
+    \textbf{对比维度} & \textbf{两相采样（仅测 $i_a, i_b$）} & \textbf{三相采样（测 $i_a, i_b, i_c$）} \\
+    \midrule
+    硬件成本与体积 & 更低（省 1 路传感器/运放/ADC） & 略高（多 1 套采样调理电路） \\
+    故障诊断与容错 & 无冗余，难以及时发现单路漂移/断线 & 可实时校验 $|i_a+i_b+i_c| < \varepsilon$，支持降级容错 \\
+    抗共模温漂能力 & 较弱（两路零漂直接进入 $i_\alpha, i_\beta$） & 更强（三路相同温漂在完整 Clarke 中抵消） \\
+    高占空比采样 & 下桥臂采样在高占空比时可能测不准 & 每周期可动态挑选导通最长的两相采样 \\
+    典型应用场景 & 风机水泵、消费电子、通用工业伺服 & 新能源汽车电驱、航空航天、医疗设备 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{源文件与复现方法}
+本课保留源文件：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L04\_\allowbreak{}Clarke\_\allowbreak{}Transform.slx}、纯黑白矢量图 \textrm{L04\_\allowbreak{}Clarke\_\allowbreak{}BW.pdf} 及本报告 LaTeX 源码 \textrm{L04\_\allowbreak{}Clarke\_\allowbreak{}Transform\_\allowbreak{}Report.tex}。复现步骤：在 MATLAB 中依次执行 \textrm{pmsm\_\allowbreak{}params} 与 \textrm{sim('L04\_\allowbreak{}Clarke\_\allowbreak{}Transform')} 即可复现图 1 与表 1；在命令行执行两次 \textrm{xelatex} 编译本 \textrm{.tex} 文件即可复现本 PDF。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、LaTeX 原生公式与角标、A4 边距、页眉页脚、三线表及纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\end{document}

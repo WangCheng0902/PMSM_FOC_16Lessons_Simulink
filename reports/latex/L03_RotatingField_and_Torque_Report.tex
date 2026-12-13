@@ -1,0 +1,203 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 12pt,
+    afterskip = 6pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 9pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 6pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚 (左报告名、右日期 + 细黑线；页脚居中纯阿拉伯数字)
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第3课：三相旋转磁场与电磁转矩报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表命令 (等效 booktabs, 无灰底无竖线)
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.25}
+
+% 图表题格式 (黑体小五/五号, 图表分别编号)
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第3课：三相旋转磁场与电磁转矩仿真报告}
+\end{center}
+\vspace{0.3em}
+
+\section{研究目标与建模边界}
+
+\subsection{学习与建模目标}
+本课旨在打通“静止三相定子交流电”与“连续电磁转矩输出”之间的物理桥梁，为第 4 课 Clarke 变换和第 5 课 Park 变换奠定直观的几何与数学基础。具体目标包括：
+\begin{enumerate}
+  \item 从复平面矢量叠加角度严格证明：空间对称 $120^\circ$ 的三相绕组通入时间对称 $120^\circ$ 的交流电流后，合成一个幅值恒定、匀速旋转的空间磁场矢量；
+  \item 通过能量守恒法完整推导永磁同步电机（PMSM）的电磁转矩通用公式及表贴式（SPMSM）简化形式；
+  \item 在 Simulink 中搭建 \textrm{L03\_RotatingField\_and\_Torque.slx}，定量验证合成矢量幅值恒定性与转矩—夹角正弦规律。
+\end{enumerate}
+
+\subsection{建模假设与适用限制}
+本课聚焦理想三相对称正弦电流激励下的基波气隙磁场与电磁转矩特性，\textbf{暂不考虑定子绕组空间谐波、齿槽转矩、铁心磁饱和及逆变器 PWM 开关谐波}。电机本体限定为表贴式（$L_d = L_q$），参数沿用统一脚本 \textrm{pmsm\_params.m} 中的文献标准值（$p_n = 4$，$\psi_f = 0.175~\mathrm{Wb}$，派生转矩常数 $K_t = 1.05~\mathrm{N\cdot m/A}$）。
+
+\section{旋转磁场与电磁转矩的数学推导}
+
+\subsection{三相交流电合成匀速旋转磁场}
+在定子静止二维复平面 $(\alpha, \beta)$ 中，A、B、C 三相绕组轴线在空间上互差 $120^\circ$，对应单位方向矢量分别为 $1$、$e^{j120^\circ}$ 与 $e^{j240^\circ}$。通入幅值为 $I_m$、电角频率为 $\omega_e$（记 $\theta = \omega_e t$）的三相对称交流电流：
+\begin{equation}
+  i_a = I_m\cos\theta, \qquad i_b = I_m\cos(\theta - 120^\circ), \qquad i_c = I_m\cos(\theta - 240^\circ)
+\end{equation}
+按物理方向叠加三相原始合成矢量，利用欧拉公式 $\cos\alpha = (e^{j\alpha} + e^{-j\alpha})/2$ 展开，可将每相脉振磁场拆分为正向旋转波与反向旋转波：
+\begin{equation}
+  \vec{i}_{\mathrm{raw}} = i_a + i_b e^{j120^\circ} + i_c e^{j240^\circ} = \frac{I_m}{2}\!\left[3e^{j\theta} + e^{-j\theta}\!\left(1 + e^{j240^\circ} + e^{j480^\circ}\right)\right] = \frac{3}{2}I_m e^{j\omega_e t}
+\end{equation}
+乘以工程最常用的\textbf{等幅值缩放系数 $k = 2/3$}，并将合成矢量投影到静止正交 $(\alpha, \beta)$ 轴（即第 4 课 Clarke 变换的物理原型），得到：
+\begin{equation}
+  i_\alpha = \frac{2}{3}\!\left(i_a - \frac{1}{2}i_b - \frac{1}{2}i_c\right), \quad i_\beta = \frac{\sqrt{3}}{3}\!\left(i_b - i_c\right), \quad |\vec{i}_s| = \sqrt{i_\alpha^2 + i_\beta^2} = I_m
+\end{equation}
+
+\subsection{电磁转矩公式的能量守恒推导}
+
+\subsubsection{三相瞬时输入电功率}
+采用 $k = 2/3$ 等幅值坐标变换后，三相瞬时总电功率在同步旋转 $dq$ 坐标系中表示为：
+\begin{equation}
+  P_e = u_a i_a + u_b i_b + u_c i_c = \frac{3}{2}\!\left(u_d i_d + u_q i_q\right)
+\end{equation}
+
+\subsubsection{代入电压方程分离电磁功率}
+将 PMSM 在 $dq$ 坐标系下的电压方程 $u_d = R_s i_d + \mathrm{d}\psi_d/\mathrm{d}t - \omega_e\psi_q$ 与 $u_q = R_s i_q + \mathrm{d}\psi_q/\mathrm{d}t + \omega_e\psi_d$ 代入式 (4)，总输入电功率自然分解为三项：
+\begin{equation}
+  P_e = \frac{3}{2}R_s\!\left(i_d^2 + i_q^2\right) + \frac{3}{2}\!\left(i_d\frac{\mathrm{d}\psi_d}{\mathrm{d}t} + i_q\frac{\mathrm{d}\psi_q}{\mathrm{d}t}\right) + \underbrace{\frac{3}{2}\omega_e\!\left(\psi_d i_q - \psi_q i_d\right)}_{P_{\mathrm{em}}}
+\end{equation}
+上式第一项为定子电阻铜耗（发热），第二项为磁场储能变化率（电感充放能），\textbf{第三项即为真正转化为机械能的电磁功率} $P_{\mathrm{em}}$。
+
+\subsubsection{导出通用转矩公式与正弦夹角形式}
+由机械功率关系 $P_{\mathrm{em}} = T_e\omega_m$ 及同步关系 $\omega_e = p_n\omega_m$，消去 $\omega_m$ 并代入磁链方程 $\psi_d = L_d i_d + \psi_f$、$\psi_q = L_q i_q$，得到 PMSM 通用电磁转矩公式：
+\begin{equation}
+  T_e = \frac{P_{\mathrm{em}}}{\omega_m} = \frac{3}{2}p_n\!\left[\psi_f i_q + (L_d - L_q)i_d i_q\right]
+\end{equation}
+对表贴式电机（$L_d = L_q$），磁阻转矩项为零。设 $\delta$ 为定子合成电流矢量 $\vec{i}_s$ 超前转子 $d$ 轴的夹角，则 $i_d = |\vec{i}_s|\cos\delta$、$i_q = |\vec{i}_s|\sin\delta$，代入式 (6) 得到本课仿真的核心转矩公式：
+\begin{equation}
+  T_e = \frac{3}{2}p_n\psi_f |\vec{i}_s|\sin\delta = K_t |\vec{i}_s|\sin\delta
+\end{equation}
+
+\section{Simulink 建模与仿真定量验证}
+
+\subsection{仿真配置与测试工况}
+模型文件为 \textrm{L03\_RotatingField\_and\_Torque.slx}，采用变步长求解器 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，统计窗口为 $t \in [0,\ 40]~\mathrm{ms}$（覆盖 $50~\mathrm{Hz}$ 交流电的 2 个完整电周期）。测试激励分为两路：1）三相对称正弦电流源，幅值 $I_m = \underline{2.0~\mathrm{A}}$，频率 $f_e = \underline{50~\mathrm{Hz}}$；2）磁场夹角 $\delta$ 在 $0\sim 40~\mathrm{ms}$ 内由 $0^\circ$ 线性扫频至 $360^\circ$，同步观测电磁转矩 $T_e(\delta)$。
+
+\subsection{仿真波形分析与定量验收}
+经 \textrm{model\_check} 对全模型执行连通性检查，\textbf{结构验收通过（status: healthy，0 错误，0 警告）}。全工况纯黑白 4 联矢量仿真波形如图 1 所示，定量对标结果见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L03_RotatingField_BW.pdf}
+  \caption{三相交流电流合成旋转磁场及电磁转矩随夹角变化仿真波形}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 3 课仿真值与理论解析值定量对比（统计窗口：$0\sim 40~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验证指标} & \textbf{理论解析值} & \textbf{Simulink 仿真值} & \textbf{验收结论} \\
+    \midrule
+    合成矢量最小幅值 $\min|\vec{i}_s|$ / $\mathrm{A}$ & \underline{2.0000} & \underline{2.0000} & 全程无脉动，精确吻合 \\
+    合成矢量最大幅值 $\max|\vec{i}_s|$ / $\mathrm{A}$ & \underline{2.0000} & \underline{2.0000} & 空间轨迹为标准圆形 \\
+    最大正向电磁转矩 $T_{e,\max}$ / $(\mathrm{N\cdot m})$ & \underline{+2.1000} & \underline{+2.1000} & 发生在 $\delta = 90.0^\circ$ \\
+    最大反向电磁转矩 $T_{e,\min}$ / $(\mathrm{N\cdot m})$ & \underline{$-2.1000$} & \underline{$-2.1000$} & 发生在 $\delta = 270.0^\circ$ \\
+    零转矩夹角 $\delta_0$ / $(^\circ)$ & 0, 180, 360 & 0.0, 180.0, 360.0 & 平行磁路不产生转矩 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+结合图 1 可得三项直观结论：图 1(a) 中三相正弦电流依次滞后 $120^\circ$ 剧烈交变，但经图 1(b) 投影为正交分量 $i_\alpha$、$i_\beta$ 后，合成矢量幅值 $|\vec{i}_s|$ 严格恒定在 \underline{$2.0000~\mathrm{A}$}；图 1(c) 中矢量端点在 $5~\mathrm{ms}$（四分之一周期）内逆时针精准转过 $90^\circ$，画出半径 $2.0~\mathrm{A}$ 的完美圆；图 1(d) 验证了电磁转矩呈标准正弦分布，在 $90^\circ$ 处达到峰值 \underline{$+2.1000~\mathrm{N\cdot m}$}，在 $270^\circ$ 处达到反向峰值 \underline{$-2.1000~\mathrm{N\cdot m}$}。
+
+\section{互动答疑与知识盲区强化}
+
+针对本课讨论中重点追问的底层物理与数学薄弱环节，系统梳理以下四个核心知识点，便于打印后反复对照巩固：
+
+\subsection{盲区 1：空间 $120^\circ$ 与时间 $120^\circ$ 为何缺一不可？}
+单相绕组通入交流电时，数学上等价于“两个幅值相等、转向相反的旋转波”叠加，仅形成原地来回震荡的脉振磁场，无法驱动转子单向连续旋转。只有当空间互差 $120^\circ$ 的三相绕组同时通入时间相位差 $120^\circ$ 的对称交流电时，\textbf{三相正向旋转波同相叠加增强为 3 倍，反向旋转波互差 $120^\circ$ 恰好完全抵消为零}。工程推论：若将三相电机任意两相电源线对调，时间相序反转，正反行波角色互换，合成磁场立即反向旋转，电机反转。
+
+\subsection{盲区 2：合成公式为何乘以 $2/3$？不乘会怎样？}
+三相原始叠加幅值为 $1.5I_m$。引入缩放系数 $k$ 只是选择“度量尺子”，不改变任何物理事实，三种常见约定的工程差异见表 2。\textbf{避坑提醒：对照不同教材或 Simulink 模块时，必须先确认采用的是等幅值（$2/3$）还是等功率（$\sqrt{2/3}$）变换，切忌混用导致功率与转矩公式多出或缺少 $3/2$ 系数。}
+
+\begin{table}[htbp]
+  \centering
+  \caption{三相—两相坐标变换三种缩放系数工程对比}
+  \zihao{5}
+  \begin{tabular}{lccll}
+    \toprule
+    \textbf{缩放系数 $k$} & \textbf{变换名称} & \textbf{矢量幅值 $|\vec{i}_s|$} & \textbf{功率与转矩系数} & \textbf{工程适用特点} \\
+    \midrule
+    $2/3$（本课） & 等幅值变换 & $I_m$（相电流峰值） & 带 $3/2$ & 限幅直观，FOC 首选 \\
+    $\sqrt{2/3}$ & 等功率变换 & $\sqrt{1.5}I_m \approx 1.225I_m$ & 系数为 1（无 $3/2$） & 矩阵正交，理论常用 \\
+    $1$（不缩放） & 原始物理叠加 & $1.5I_m$ & 带 $2/3$ & 反映总磁动势，少用 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{盲区 3：电磁转矩公式逐项物理溯源}
+针对 $T_e = \frac{3}{2}p_n\psi_f|\vec{i}_s|\sin\delta$，每一项的物理与数学身份如下：
+\begin{enumerate}
+  \item \textbf{$3/2$}：源于三相到两相的等幅值坐标变换；电压与电流各乘 $2/3$ 后，功率守恒决定功率与转矩必带 $3/2$；
+  \item \textbf{$p_n$（极对数）}：源于 $\omega_e / \omega_m = p_n$；极对数越多，圆周同时发力的磁极对越多，单位电流出力越大，但同转速下电频率也成倍提高；
+  \item \textbf{$\psi_f$ 与 $|\vec{i}_s|$}：分别代表转子永磁体磁场强弱与定子合成电流磁场强弱；
+  \item \textbf{$\sin\delta$}：本质是定转子磁场矢量叉乘 $\vec{\psi}_f \times \vec{i}_s$ 的几何投影；$\delta = 90^\circ$（即 $i_d = 0$）时切向发力效率最高。
+\end{enumerate}
+
+\subsection{盲区 4：表贴式（SPMSM）与内嵌式（IPMSM）的进阶分界}
+表贴式电机气隙均匀，$L_d = L_q$，磁阻转矩 $(L_d - L_q)i_d i_q$ 恒为零，因此 $i_d^* = 0$ 即为最优转矩控制。而新能源汽车广泛采用的内嵌式电机（IPMSM）存在凸极效应（$L_d < L_q$），主动注入适度负 $d$ 轴电流（$i_d < 0$）可使磁阻转矩为正，在同等电流下“白赚”额外转矩，此时最优夹角 $\delta > 90^\circ$——这正是后续进阶专题 MTPA（最大转矩电流比控制）的物理依据。
+
+\section{源文件与复现方法}
+本课完整保留源文件：参数脚本 \textrm{pmsm\_\allowbreak{}params.m}、Simulink 模型 \textrm{L03\_\allowbreak{}RotatingField\_\allowbreak{}and\_\allowbreak{}Torque.slx}、纯黑白矢量图 \textrm{L03\_\allowbreak{}RotatingField\_\allowbreak{}BW.pdf} 及本报告 LaTeX 源码 \textrm{L03\_\allowbreak{}RotatingField\_\allowbreak{}and\_\allowbreak{}Torque\_\allowbreak{}Report.tex}。复现步骤：在 MATLAB 中依次执行 \textrm{pmsm\_\allowbreak{}params} 与 \textrm{sim('L03\_\allowbreak{}RotatingField\_\allowbreak{}and\_\allowbreak{}Torque')} 即可完整复现图 1 波形与表 1 全部数据；在命令行执行两次 \textrm{xelatex} 编译本 \textrm{.tex} 文件即可复现本 PDF。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、原生 LaTeX 数学公式与角标排版、A4 边距、页眉页脚、三线表及纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\end{document}

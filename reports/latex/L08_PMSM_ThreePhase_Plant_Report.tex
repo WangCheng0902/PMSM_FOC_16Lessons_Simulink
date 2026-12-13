@@ -1,0 +1,222 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 12pt,
+    afterskip = 6pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 9pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 6pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第8课：完整三相PMSM白箱电机组装与验证报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.22}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第8课：完整三相PMSM电机组装与验证报告}
+\end{center}
+\vspace{0.3em}
+
+\section{研究目标与完整三相白箱架构}
+
+\subsection{学习目标与模型组装}
+本课为第二阶段（被控对象建模）的收官课，核心目标是将第 2～7 课建立的全部白箱模块组装为一台对外直接以真实三相电压 $(u_a, u_b, u_c)$ 为输入、以真实三相电流 $(i_a, i_b, i_c)$ 与转速 $n$ 为输出的完整三相永磁同步电机本体 \textrm{PMSM\_\allowbreak{}3Phase\_\allowbreak{}Plant}：
+\begin{enumerate}
+  \item \textbf{输入封装}：\textrm{abc\_to\_dq}（Clarke + Park 变换）将三相端电压转为 $u_d, u_q$；
+  \item \textbf{机电核心}：\textrm{M02\_EM\_Core} 与 \textrm{M01\_Mech\_Core} 双向耦合求解 $i_d, i_q, T_e, n, \omega_e, \theta_e$；
+  \item \textbf{输出还原}：\textrm{dq\_to\_abc}（反 Park + 反 Clarke 变换）将 $i_d, i_q$ 还原为真实三相电流 $i_a, i_b, i_c$。
+\end{enumerate}
+
+\subsection{仿真配置与无损等价验收}
+模型文件为 \textrm{L08\_\allowbreak{}PMSM\_\allowbreak{}ThreePhase\_\allowbreak{}Plant.slx}，采用理想自同步三相电压源 \textrm{Ideal\_\allowbreak{}3Phase\_\allowbreak{}Source}（设定 $u_d^*=0~\mathrm{V},\ u_q^*=60~\mathrm{V}$）驱动，求解器 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，统计窗口 $t \in [0,\ 500]~\mathrm{ms}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}；与第 7 课 Level 3 转速最大偏差仅 $\underline{2.27\times 10^{-13}~\mathrm{r/min}}$，三相电流和 $\max|i_a+i_b+i_c| = \underline{1.78\times 10^{-15}~\mathrm{A}}$，证明三相封装 100\% 无损等价。
+
+\section{完整三相本体主仿真波形逐段分析}
+
+主仿真工况：$0\sim 250~\mathrm{ms}$ 空载启动，$t = 250~\mathrm{ms}$ 突加负载转矩 $T_L = 2.0~\mathrm{N\cdot m}$。纯黑白 4 联矢量波形如图 1 所示，定量验收见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L08_ThreePhase_Main_BW.pdf}
+  \caption{完整三相 PMSM 白箱电机本体空载启动与突加负载时域仿真波形}
+\end{figure}
+
+\subsection{图 1 逐段波形特征解读}
+\begin{enumerate}
+  \item \textbf{图 1（a）输入端电压 $u_a(t)$——自适应变频特性}：电压幅值恒定为 $60~\mathrm{V}$，但频率紧跟转速实时变化（$f_e = p_n n / 60$）：启动初段波形稀疏，空载稳态（$772.2~\mathrm{r/min}$）加密至 $\underline{51.48~\mathrm{Hz}}$；$250~\mathrm{ms}$ 突加负载掉速至 $659.6~\mathrm{r/min}$ 后，波形肉眼可见变疏，电频率降至 $\underline{43.97~\mathrm{Hz}}$；
+  \item \textbf{图 1（b）输出相电流 $i_a(t)$——“两头粗、中间细”包络}：启动瞬间（$0\sim 15~\mathrm{ms}$）反电势未建立，爆出超 $12~\mathrm{A}$ 的非对称冲击包络；空载稳态收敛为极细正弦波（幅值 $\underline{0.853~\mathrm{A}}$）；突加负载后包络瞬间增粗 3.7 倍至 $\underline{3.139~\mathrm{A}}$；
+  \item \textbf{图 1（c）转速与图 1（d）局部放大}：转速曲线与第 7 课精确重合；图 1（d）展示 $440\sim 500~\mathrm{ms}$ 带载稳态三相对称正弦电流，互差 $120^\circ$，周期 $22.74~\mathrm{ms}$（对应 $43.97~\mathrm{Hz}$），幅值严格等于 $\sqrt{i_d^2 + i_q^2} = \underline{3.139~\mathrm{A}}$。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 8 课完整三相白箱电机关键稳态与无损性定量验收（统计窗口：$0\sim 500~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{运行阶段} & \textbf{转速 $n$ / ($\mathrm{r/min}$)} & \textbf{电频率 $f_e$ / $\mathrm{Hz}$} & \textbf{相电流峰值 $I_m$ / $\mathrm{A}$} & \textbf{理论 $\sqrt{i_d^2+i_q^2}$ / $\mathrm{A}$} \\
+    \midrule
+    空载稳态（$t = 240~\mathrm{ms}$） & \underline{772.2} & \underline{51.48} & \underline{0.853} & 0.853 \\
+    带载稳态（$t = 500~\mathrm{ms}$） & \underline{659.6} & \underline{43.97} & \underline{3.139} & 3.139 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{三相电机两大现场事故拓展实验}
+
+为直观揭示三相 PMSM 独有的运行规律，运行脚本 \textrm{L08\_\allowbreak{}extra\_\allowbreak{}3phase\_\allowbreak{}experiments.m} 复现了工程现场两大经典故障场景，纯黑白 2×2 矢量波形如图 2 所示，定量结果见表 2。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L08_Extra_3Phase_BW.pdf}
+  \caption{三相 PMSM 两大拓展实验波形（固定 50 Hz 市电直启失败 vs B/C 相序接反事故）}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{实验 A：固定 $50~\mathrm{Hz}$ 市电直启静止 PMSM（图 2a1、a2）}：将幅值 $60~\mathrm{V}$、固定 $50~\mathrm{Hz}$ 三相电压直接接入带负载惯量（$J = 0.005~\mathrm{kg\cdot m^2}$）的静止电机。定子磁场瞬间以 $750~\mathrm{r/min}$ 旋转，转子因惯量无法跟上，每半周期受正反交替转矩冲击（平均转矩为零），导致转速在 $\underline{-104.9\sim +224.4~\mathrm{r/min}}$ 原地剧烈颤抖，A 相持续流过峰值 $\underline{16.98~\mathrm{A}}$ 的堵转过流；
+  \item \textbf{实验 B：B、C 两相功率线接反且编码器方向未改（图 2b1、b2）}：相序反转使定子磁场反转，而反馈电角度 $\theta_e$ 仍按正转计数，导致 Park 变换失步打架，转速在 $\underline{-524.7\sim +492.2~\mathrm{r/min}}$ 之间剧烈抽搐锁死，A 相电流瞬间飙升至 $\underline{21.35~\mathrm{A}}$。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 8 课三相拓展实验定量对比与现场启示}
+  \zihao{5}
+  \begin{tabular}{p{3.2cm}p{5.2cm}p{6.2cm}}
+    \toprule
+    \textbf{故障实验} & \textbf{转速与电流波形特征} & \textbf{工程机理与调试铁律} \\
+    \midrule
+    实验 A：50 Hz 直启 & 转速 $[-104.9,\ 224.4]~\mathrm{r/min}$ 颤抖；过流峰值 $16.98~\mathrm{A}$ & PMSM 无异步滑差转矩，\textbf{无法工频自启动}，必须依赖变频器同步变频启动 \\
+    实验 B：B/C 接反 & 转速 $[-524.7,\ 492.2]~\mathrm{r/min}$ 抽搐；过流峰值 $21.35~\mathrm{A}$ & 上高压前必做低压\textbf{相序与编码器方向一致性核对}，严防飞车与炸管 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+\subsection{盲区 1：升载（负载转矩 $T_L$ 增大）后，为何相电流一定会变大？}
+从\textbf{力学、电路、能量}三个层面可彻底闭环解释：1）\textbf{力平衡}：稳态满足 $T_e = T_L + B\omega_m$，$T_L$ 增大必然要求 $T_e = K_t i_q$ 增大，故 $i_q$ 与相电流幅值 $I_m = \sqrt{i_d^2+i_q^2}$ 必增；2）\textbf{电路动态}：开环时负载下拉转速使反电动势 $E_q$ 跌落，压差 $(u_q - E_q)$ 由 $3.39~\mathrm{V}$ 扩大至 $11.65~\mathrm{V}$ 自动吸取更大电流（闭环 FOC 则由转速 PI 主动抬高 $u_q$ 增流且不掉速）；3）\textbf{能量守恒}：带载输出机械功率由空载 $52~\mathrm{W}$ 增至 $176~\mathrm{W}$，电压基本不变时唯有增大电流 $I$ 才能输入更大电功率。
+
+\subsection{盲区 2：未解耦带来的铜耗浪费账本（为何必须控 $i_d = 0$？）}
+本课带载产生 $2.553~\mathrm{N\cdot m}$ 转矩仅需 $i_q = 2.431~\mathrm{A}$，但因未做解耦被串扰出 $i_d = 1.986~\mathrm{A}$，使相电流峰值涨至 $3.139~\mathrm{A}$。按铜耗 $P_{\mathrm{cu}} = \frac{3}{2}R_s(i_d^2+i_q^2)$ 计算：理想 $i_d=0$ 仅耗 $\underline{25.49~\mathrm{W}}$，实际却耗 $\underline{42.50~\mathrm{W}}$，\textbf{同等转矩下白白多烧掉 $\underline{66.7\%}$ 的铜耗废热！}
+
+\subsection{盲区 3：\textrm{Ideal\_3Phase\_Source} 是 SVPWM 吗？与真实逆变器有何区别？}
+\textbf{不是真正的 SVPWM，而是第 8～12 课临时替班的“理想三相电压源”}。其内部仅执行“反 Park + 反 Clarke”，输出完美光滑的正弦波；而真正的 SVPWM + 三相逆变器（第 13～15 课）输出受 $U_{\mathrm{dc}}$ 限制的 $10~\mathrm{kHz}$ 高频脉冲方波并带来电流锯齿纹波，\textbf{但两者在一个 PWM 开关周期内的平均电压效果完全等价}。先用理想源屏蔽高频开关，可让控制器整定阶段的仿真速度提升数十倍。
+
+\subsection{盲区 4：自建白箱模型 vs 官方 \textrm{Simscape Electrical} 与启动偏置成因}
+\begin{enumerate}
+  \item \textbf{白箱 vs 官方库}：理想线性条件下两者数学完全等价；自建白箱纯信号流、速度快、内部变量透明，最适合第 9～12 课控制器设计；\textrm{Simscape Electrical} 基于双向物理电气端口，最适合第 13～16 课含 IGBT 开关、死区与磁饱和的高保真验证；
+  \item \textbf{启动电流非对称偏置}：图 1（b）前 $15~\mathrm{ms}$ 电流明显偏在零轴一侧，是因为起步瞬间 $\theta_e$ 变化极慢，剧烈冲击电流 $i_q$ 经 $i_a = i_d\cos\theta_e - i_q\sin\theta_e$ 投影后表现为近似非周期直流偏移，随转速升高迅速恢复对称正弦。
+\end{enumerate}
+
+\section{深入拓展：PMSM 运行外特性、能量核算与参数敏感性}
+
+在完成完整三相电机本体组装后，从工程应用视角进一步剖析永磁同步电机的三大核心稳态特性，为第三阶段控制器设计奠定系统级认知。
+
+\subsection{转矩—转速外特性包络（恒转矩区与恒功率弱磁区）}
+任何一台受逆变器驱动的 PMSM，其可用运行区域同时受\textbf{电流极限圆}（$i_d^2 + i_q^2 \le I_{\max}^2$，由绕组发热与功率管耐流决定）与\textbf{电压极限圆}（$u_d^2 + u_q^2 \le U_{\max}^2$，由直流母线电压 $U_{\mathrm{dc}}$ 决定）双重约束，自然划分为两大工作区：
+\begin{enumerate}
+  \item \textbf{恒转矩区（基速以下：$0 \le n \le n_{\mathrm{base}}$）}：此区间反电动势尚未触顶，采用 $i_d^* = 0$ 控制，最大输出转矩恒定为 $T_{\max} = K_t I_{\max} = 1.05\times 15 = \underline{15.75~\mathrm{N\cdot m}}$，输出机械功率 $P = T_{\max}\omega_m$ 随转速线性攀升；
+  \item \textbf{基速天花板估算}：在 $U_{\mathrm{dc}} = 311~\mathrm{V}$ 下，SVPWM 线性区最大相电压幅值为 $U_{\max} = U_{\mathrm{dc}}/\sqrt{3} \approx \underline{179.6~\mathrm{V}}$；本电机不弱磁时的空载理论极限转速为 $n_{\mathrm{nl,max}} = \frac{30}{\pi p_n}\frac{U_{\max}}{\psi_f} \approx \underline{2450~\mathrm{r/min}}$（计入带载电阻与电感压降后，满载基速约 $1800\sim 2000~\mathrm{r/min}$）；
+  \item \textbf{恒功率弱磁区（基速以上：$n > n_{\mathrm{base}}$）}：转速突破基速后电压触顶，必须注入负向 $i_d < 0$ 削弱总磁链，此时可用 $i_q$ 随转速升高而减小，最大转矩按 $T \propto 1/n$ 衰减，输出功率基本维持恒定。
+\end{enumerate}
+
+\subsection{本课带载工况的逐瓦能量效率核算}
+针对第 8 课带载稳态工况（$n = 659.6~\mathrm{r/min}$，即 $\omega_m = 69.07~\mathrm{rad/s}$，$T_L = 2.0~\mathrm{N\cdot m}$），按功率平衡方程 $P_{\mathrm{in}} = P_{\mathrm{cu}} + P_{\mathrm{fric}} + P_{\mathrm{out}}$ 逐瓦核算本课开环未解耦与理想 $i_d = 0$ FOC 控制的效率差异，结果见表 3。可见\textbf{仅通过把 $i_d$ 控为零，该工况下的电气转换效率即可由 $\underline{80.6\%}$ 跃升至 $\underline{87.4\%}$（净提升 $6.8$ 个百分点）}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{带载稳态工况（$659.6~\mathrm{r/min},\ 2.0~\mathrm{N\cdot m}$）能量流与效率对比核算}
+  \zihao{5}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{功率与效率指标} & \textbf{本课开环（$u_d=0$）} & \textbf{理想 FOC（$i_d=0$）} & \textbf{物理意义说明} \\
+    \midrule
+    有效负载输出功率 $P_{\mathrm{out}} = T_L\omega_m$ / $\mathrm{W}$ & 138.15 & 138.15 & 驱动外部负载的净机械功 \\
+    黏性摩擦损耗 $P_{\mathrm{fric}} = B\omega_m^2$ / $\mathrm{W}$ & 38.17 & 38.17 & 轴承与风摩机械损耗 \\
+    电磁功率 $P_{\mathrm{em}} = P_{\mathrm{out}} + P_{\mathrm{fric}}$ / $\mathrm{W}$ & 176.32 & 176.32 & 经反电势转换的总机械能 \\
+    定子绕组铜耗 $P_{\mathrm{cu}} = \frac{3}{2}R_s(i_d^2+i_q^2)$ / $\mathrm{W}$ & \underline{42.50} & \underline{25.49} & FOC 节省 $17.01~\mathrm{W}$ 发热 \\
+    总输入电功率 $P_{\mathrm{in}} = P_{\mathrm{em}} + P_{\mathrm{cu}}$ / $\mathrm{W}$ & 218.82 & 201.81 & 电源实际供给功率 \\
+    电气效率 $\eta_e = P_{\mathrm{em}}/P_{\mathrm{in}}$ / $\%$ & \underline{80.6} & \underline{87.4} & 提升 $6.8$ 个百分点 \\
+    机电总效率 $\eta = P_{\mathrm{out}}/P_{\mathrm{in}}$ / $\%$ & \underline{63.1} & \underline{68.5} & 提升 $5.4$ 个百分点 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{电机参数漂移敏感性分析（工程鲁棒性伏笔）}
+实际运行中电机参数并非严格常数，受温升、磁饱和与机械工况影响会发生漂移，其对电机动态与后续控制环路的影响归纳于表 4。这直接说明了第三阶段（第 9～12 课）设计的 PI 控制器必须留有充足的相位裕度，而高精尖应用还需引入在线参数辨识。
+
+\begin{table}[htbp]
+  \centering
+  \caption{PMSM 核心物理参数漂移成因及其对系统动态与控制的影响}
+  \zihao{5}
+  \begin{tabular}{p{2.3cm}p{3.9cm}p{4.3cm}p{4.1cm}}
+    \toprule
+    \textbf{参数} & \textbf{工程漂移成因} & \textbf{对电机本体的影响} & \textbf{对控制环路的影响} \\
+    \midrule
+    定子电阻 $R_s$ & 铜线温升（每升 $100^\circ\mathrm{C}$ 阻值增约 $39\%$） & 铜耗加剧、压降增大、电气时间常数 $\tau_e$ 减小 & 影响低速无感观测精度；电流环 PI 积分可自动补偿 \\
+    电感 $L_d, L_q$ & 大电流引起铁心磁饱和（电感下降 $15\sim 30\%$） & 电流纹波增大、动态响应变快 & 电流环增益偏大易超调；前馈解耦项出现残余误差 \\
+    永磁磁链 $\psi_f$ & 高温退磁（钕铁硼每升 $100^\circ\mathrm{C}$ 降约 $10\%$） & 转矩常数 $K_t$ 下降，同转矩需更大 $i_q$ & 反电势前馈偏大；需靠转速环 PI 自动抬高 $i_q^*$ \\
+    转动惯量 $J$ & 外部机械负载切换或变速箱挂挡 & 机械时间常数 $\tau_m$ 剧变，大惯量易冲击过流 & 转速环带宽改变，易引发超调或低频振荡 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{源文件与复现方法}
+保留源文件：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L08\_\allowbreak{}PMSM\_\allowbreak{}ThreePhase\_\allowbreak{}Plant.slx}、\textrm{L08\_\allowbreak{}extra\_\allowbreak{}3phase\_\allowbreak{}experiments.m}、\textrm{export\_\allowbreak{}L08\_\allowbreak{}figures.m}、矢量图 \textrm{L08\_\allowbreak{}ThreePhase\_\allowbreak{}Main\_\allowbreak{}BW.pdf} 与 \textrm{L08\_\allowbreak{}Extra\_\allowbreak{}3Phase\_\allowbreak{}BW.pdf} 及本报告源码 \textrm{L08\_\allowbreak{}PMSM\_\allowbreak{}ThreePhase\_\allowbreak{}Plant\_\allowbreak{}Report.tex}。在 MATLAB 中依次执行 \textrm{pmsm\_\allowbreak{}params}、\textrm{sim('L08\_\allowbreak{}PMSM\_\allowbreak{}ThreePhase\_\allowbreak{}Plant')} 与 \textrm{L08\_\allowbreak{}extra\_\allowbreak{}3phase\_\allowbreak{}experiments} 即可完整复现全部波形与数据。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、原生 LaTeX 公式与角标、A4 边距、页眉页脚、三线表及两张纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\end{document}

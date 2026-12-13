@@ -1,0 +1,178 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 12pt,
+    afterskip = 6pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 9pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 6pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第5课：Park变换与逆变换报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.25}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第5课：Park变换与逆变换仿真报告}
+\end{center}
+\vspace{0.3em}
+
+\section{研究目标与建模边界}
+
+\subsection{学习与建模目标}
+本课为坐标变换子系统（M03）的下半部分，旨在完成矢量控制中“交流变直流”的关键跃迁。具体目标包括：
+\begin{enumerate}
+  \item 理解同步旋转坐标系（$2r$：$d, q$）相对静止正交坐标系（$2s$：$\alpha, \beta$）的旋转投影原理，掌握 Park 正变换与逆变换矩阵；
+  \item 明确“$\theta_e = 0$ 时 $d$ 轴与 $\alpha$（A 相）轴重合”的行业标准零位对齐约定，并与袁雷随书模型 \textrm{Chap1/Park.slx} 对标；
+  \item 在 Simulink 中搭建代码生成友好的白箱子系统 \textrm{Park\_\allowbreak{}2s\_\allowbreak{}to\_\allowbreak{}2r} 与 \textrm{InvPark\_\allowbreak{}2r\_\allowbreak{}to\_\allowbreak{}2s}，定量验证 $50~\mathrm{Hz}$ 正交交流电向平稳直流电的变换及无损逆重构。
+\end{enumerate}
+
+\subsection{建模假设与适用限制}
+本课主仿真假设输入电流矢量与转子电角度 $\theta_e$ 严格同步且零位无偏差、无传感器采样量化噪声及延时。当实际系统存在编码器零位偏置 $\Delta\theta$ 或失步频差 $\Delta\omega$ 时，其对解耦与控制稳定性的影响详见第 4.1 与第 4.2 节。
+
+\section{Park 变换数学原理}
+
+\subsection{正变换与逆变换矩阵（$d$ 轴对齐 $\alpha$ 轴约定）}
+在“$\theta_e = 0$ 时 $d$ 轴与 $\alpha$（A 相）轴重合、$q$ 轴超前 $d$ 轴 $90^\circ$”的经典约定下，设转子 $d$ 轴相对 $\alpha$ 轴逆时针转过电角度 $\theta_e$，则 Park 正变换（$2s \to 2r$）为：
+\begin{equation}
+  \begin{bmatrix} i_d \\ i_q \end{bmatrix}
+  = R(\theta_e)\begin{bmatrix} i_\alpha \\ i_\beta \end{bmatrix}
+  = \begin{bmatrix} \cos\theta_e & \sin\theta_e \\ -\sin\theta_e & \cos\theta_e \end{bmatrix}
+  \begin{bmatrix} i_\alpha \\ i_\beta \end{bmatrix}
+\end{equation}
+对应的 Park 逆变换（$2r \to 2s$）为：
+\begin{equation}
+  \begin{bmatrix} i_\alpha \\ i_\beta \end{bmatrix}
+  = R^{-1}(\theta_e)\begin{bmatrix} i_d \\ i_q \end{bmatrix}
+  = \begin{bmatrix} \cos\theta_e & -\sin\theta_e \\ \sin\theta_e & \cos\theta_e \end{bmatrix}
+  \begin{bmatrix} i_d \\ i_q \end{bmatrix}
+\end{equation}
+\textbf{数学特性}：$R(\theta_e)$ 为纯二维正交旋转矩阵，不改变矢量模长（$i_d^2 + i_q^2 = i_\alpha^2 + i_\beta^2$），无任何 $2/3$ 缩放系数，且逆矩阵严格等于转置矩阵：$R^{-1}(\theta_e) = R^{\mathrm{T}}(\theta_e) = R(-\theta_e)$。
+
+\section{Simulink 建模、随书对标与仿真验证}
+
+\subsection{与袁雷随书模型（\textrm{Chap1/Park.slx}）对标}
+经检查袁雷教材随书模型 \textrm{Chap1/Park.slx} 内部表达式，其正变换（\textrm{Plark}）与逆变换（\textrm{Anti\_Plark}）完全采用式 (1)、式 (2) 的 $d$ 轴对齐约定。本课模型 \textrm{L05\_\allowbreak{}Park\_\allowbreak{}Transform.slx} 以基础 \textrm{Trigonometry}、\textrm{Product}、\textrm{Sum} 模块替代老版 \textrm{Fcn} 模块，同时引入 \textrm{Mod\_2pi} 锯齿波电角度模块与重构误差检验回路。
+
+\subsection{仿真配置与定量验收结果}
+求解器选用 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，统计窗口 $t \in [0,\ 40]~\mathrm{ms}$（2 个 $50~\mathrm{Hz}$ 电周期）。输入超前转子 $d$ 轴 $90^\circ$ 的正交交流电流 $i_\alpha = -2.0\sin(\omega_e t)$、$i_\beta = 2.0\cos(\omega_e t)$ 及同步锯齿波电角度 $\theta_e = \bmod(\omega_e t,\ 2\pi)$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。纯黑白三联矢量波形如图 1 所示，定量验收结果见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L05_Park_BW.pdf}
+  \caption{Park 变换输入交流电流、同步电角度锯齿波与输出平稳直流分量仿真波形}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 5 课 Park 变换与逆变换闭环仿真定量验收（统计窗口：$0\sim 40~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收指标} & \textbf{理论解析值} & \textbf{Simulink 仿真值} & \textbf{验收结论} \\
+    \midrule
+    直轴励磁电流 $i_d$ / $\mathrm{A}$ & 0.000000 & \underline{0.000000} & 全程恒定为零（无脉动） \\
+    交轴转矩电流 $i_q$ / $\mathrm{A}$ & 2.000000 & \underline{2.000000} & 交流成功转为平稳直流 \\
+    反 Park 最大重构误差 $\max|e_{\alpha\beta}|$ / $\mathrm{A}$ & 0 & \underline{$4.44\times 10^{-16}$} & 双精度机器零误差，无损可逆 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+针对本课讨论中重点追问的四个工程核心盲区，现系统总结如下：
+
+\subsection{盲区 1：编码器零位偏置误差 $\Delta\theta$ 的串扰机理与飞车风险}
+设实测电角度存在固定偏置 $\hat{\theta}_e = \theta_e + \Delta\theta$，则 Park 变换输出发生旋转串扰：
+\begin{equation}
+  \begin{bmatrix} \hat{i}_d \\ \hat{i}_q \end{bmatrix}
+  = \begin{bmatrix} \cos\Delta\theta & \sin\Delta\theta \\ -\sin\Delta\theta & \cos\Delta\theta \end{bmatrix}
+  \begin{bmatrix} i_d \\ i_q \end{bmatrix}
+\end{equation}
+以本课 $i_d = 0,\ i_q = 2.0~\mathrm{A}$、$\Delta\theta = +15^\circ$ 为例，控制器读到的将是 $\hat{i}_d = \underline{+0.518~\mathrm{A}}$、$\hat{i}_q = \underline{1.932~\mathrm{A}}$。在闭环中将引发四大后果：1）$d, q$ 轴解耦失效，相同电流下有效转矩降至 $\cos\Delta\theta$ 倍；2）维持同负载所需电流增大，铜耗按 $1/\cos^2\Delta\theta$ 升高；3）\textbf{当 $|\Delta\theta| = 90^\circ$ 时转矩彻底归零锁死，超过 $90^\circ$ 将形成正反馈导致电机飞车失控}；4）过大负向 $i_d$ 存在永磁体不可逆去磁风险。因此，\textbf{任何有感 PMSM 装机后必须先完成电角度零位标定}。
+
+\subsection{盲区 2：角度频率失步（$\hat{\omega}_e \neq \omega_e$）时的拍频振荡}
+若变换角度频率与定子电流频率存在偏差 $\Delta\omega = \hat{\omega}_e - \omega_e$，则夹角随时间线性漂移 $\Delta\theta(t) = \Delta\omega\cdot t$，导致 $\hat{i}_d(t) = I_m\sin(\Delta\omega t)$、$\hat{i}_q(t) = I_m\cos(\Delta\omega t)$。\textbf{此时 $i_d, i_q$ 不再是平直直流线，而是变为频率为 $|\Delta f|$ 的交流拍频正弦波}，电磁转矩正负剧烈脉动、平均转矩归零，电机发出异响抖动并迅速过流。在后期调试无感观测器时，若示波器上 $i_d, i_q$ 出现周期性低频正弦波动，应优先排查估算角度失步或相位滞后。
+
+\subsection{盲区 3：为何必须用 \textrm{Mod\_2pi} 将 $\theta_e$ 折回 $[0,\ 2\pi)$ 锯齿波？}
+虽然数学上 $\sin(\theta_e + 2k\pi) = \sin\theta_e$，但嵌入式工程与长时仿真中不取余存在四项隐患：1）\textbf{单精度浮点精度崩塌}（以 $1500~\mathrm{r/min}$、$p_n = 4$ 连续运行 1 个月为例，累计电角度达 $1.6\times 10^9~\mathrm{rad}$，远超单精度浮点约 7 位有效数字，相位小数被完全吞掉导致 $\sin/\cos$ 输出乱码）；2）MCU 查表法（LUT）与 Q15 定点运算要求角度严格归一化在 $[0,\ 2\pi)$；3）真实编码器/旋变计数器天然周期回卷为锯齿波；4）示波器观测更易直接读取电频率与转向。
+
+\subsection{盲区 4：“$\theta_e = 0$ 时 $d$ 轴与 A（$\alpha$）轴重合”约定的来源与行业对比}
+该约定的确立兼顾了三方面优势：1）\textbf{物理直觉最自然}：以定子 A 相轴（$\alpha$ 轴）为 $0^\circ$ 基准、转子永磁体 N 极（$d$ 轴）正对 A 相时定义 $\theta_e = 0$，此时 A 相耦合永磁磁链 $\psi_{fa} = \psi_f\cos\theta_e$ 恰好最大；2）\textbf{数学形式最简}：直接对应标准二维旋转矩阵，复数表达为 $\vec{i}_{dq} = \vec{i}_{\alpha\beta}e^{-j\theta_e}$；3）\textbf{硬件标定最方便}：给 A 相通正向直流电（$i_a > 0,\ i_b = i_c = -i_a/2$）即可将转子 N 极强行吸合至 A 相轴线，直接清零编码器即满足该约定。
+
+\begin{table}[htbp]
+  \centering
+  \caption{PMSM 建模与 FOC 控制中两种常见转子零位对齐约定对比}
+  \zihao{5}
+  \begin{tabular}{p{3.0cm}p{5.5cm}p{6.2cm}}
+    \toprule
+    \textbf{对齐约定} & \textbf{定义与常见来源} & \textbf{核心特征与注意事项} \\
+    \midrule
+    $d$ 轴对齐 A 轴（本项目采用） & $\theta_e = 0$ 时转子 $d$ 轴与 A 相重合；袁雷教材、TI/STM32 FOC 库主流规范 & A 相磁链 $\psi_f\cos\theta_e$，空载反电势 $\omega_e\psi_f\sin\theta_e$；硬件强拖吸合即可标定 \\
+    $q$ 轴对齐 A 轴（$d$ 轴滞后 $90^\circ$） & $\theta_e = 0$ 时转子 $q$ 轴与 A 相重合；部分旧版 Simscape Electrical 默认项 & A 相空载反电势写成 $\omega_e\psi_f\cos\theta_e$；Park 矩阵中 $\sin/\cos$ 互换且符号变化 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{黄金避坑铁律}：两种约定在物理上完全等价（仅零位相差 $90^\circ$），\textbf{但电机本体模型与控制器 Park/反 Park 变换必须严格采用同一种对齐约定}。本项目 16 课全流程统一采用“$\theta_e = 0$ 时 $d$ 轴与 $\alpha$（A 相）轴重合”。
+
+\section{源文件与复现方法}
+本课保留源文件：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L05\_\allowbreak{}Park\_\allowbreak{}Transform.slx}、纯黑白矢量图 \textrm{L05\_\allowbreak{}Park\_\allowbreak{}BW.pdf} 及本报告 LaTeX 源码 \textrm{L05\_\allowbreak{}Park\_\allowbreak{}Transform\_\allowbreak{}Report.tex}。复现步骤：在 MATLAB 中依次执行 \textrm{pmsm\_\allowbreak{}params} 与 \textrm{sim('L05\_\allowbreak{}Park\_\allowbreak{}Transform')} 即可复现图 1 与表 1；在命令行执行两次 \textrm{xelatex} 编译本 \textrm{.tex} 文件即可复现本 PDF。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、原生 LaTeX 公式与角标、A4 边距、页眉页脚、三线表及纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\end{document}

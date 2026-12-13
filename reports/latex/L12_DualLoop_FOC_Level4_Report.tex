@@ -1,0 +1,213 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第12课：理想电压源双闭环矢量控制FOC（Level 4）报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表与紧凑排布
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第12课：双闭环矢量控制FOC联合仿真报告}
+\end{center}
+\vspace{0.15em}
+
+\section{里程碑目标与 Level 4 双闭环系统架构}
+
+\subsection{学习目标与建模边界}
+本课为整个课程的 \textbf{Level 4 核心里程碑}：将第 2$\sim$11 课独立验证通过的所有白箱模块首尾相连，首次构成\textbf{完整双闭环永磁同步电机矢量控制（FOC）系统}。闭环信号链为：转速外环 \textrm{M06\_\allowbreak{}Speed\_\allowbreak{}PI}（$K_{p\omega}=0.1905, K_{i\omega}=7.619, K_b=40, \pm 15~\mathrm{A}$）输出转矩电流指令 $i_q^*$，与 $i_d^* \equiv 0$ 一并送入前馈解耦电流内环 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled}（$K_p=8.5, K_i=2875, \pm 179.56~\mathrm{V}$）；指令电压 $u_d^*, u_q^*$ 经 \textrm{M03\_\allowbreak{}Ideal\_\allowbreak{}3Phase\_\allowbreak{}Source}（反 Park + 反 Clarke）驱动完整三相白箱电机 \textrm{PMSM\_\allowbreak{}3Phase\_\allowbreak{}Plant}（M01 + M02 + 坐标变换）；三相定子电流 $i_{abc}$ 经 \textrm{M03\_\allowbreak{}Clarke\_\allowbreak{}Park\_\allowbreak{}Feedback} 实时反馈至内环，形成真正的全状态双闭环控制。\textbf{适用限制}：本课采用理想三相连续电压源以纯净验收控制算法，三相开关逆变器与 SVPWM 调制将在第 13$\sim$15 课（Level 5）逐步替换接入。
+
+\subsection{Simulink 模型验证与全工况基准设定}
+模型文件为 \textrm{L12\_\allowbreak{}DualLoop\_\allowbreak{}FOC\_\allowbreak{}Level4.slx}，求解器 \textrm{ode45}，最大步长 $5\times 10^{-5}~\mathrm{s}$，仿真窗口 $0\sim 400~\mathrm{ms}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。测试覆盖三大严苛工况：（1）$t=10~\mathrm{ms}$ 空载阶跃启动 $0\to +1000~\mathrm{r/min}$；（2）$t=120~\mathrm{ms}$ 突加恒定正方向额定负载 $T_L = +2.0~\mathrm{N\cdot m}$；（3）$t=240~\mathrm{ms}$ 带载满速正反转 $+1000\to -1000~\mathrm{r/min}$。纯黑白 4 联全工况波形如图 1 所示，定量验收见表 1。
+
+\section{图 1 全工况仿真波形现象与物理机理深度解析}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/L12_FOC_Level4_Main_BW.pdf}
+  \caption{第 12 课 Level 4 双闭环 FOC 在启动、突加负载与带载满速反转全工况下的 4 联仿真波形}
+\end{figure}
+
+结合图 1 的 4 组子图，从微观电磁暂态到宏观机电能量流，逐一剖析 5 大关键波形特征：
+\begin{enumerate}
+  \item \textbf{现象 1：全工况机器精度级 $d$-$q$ 彻底解耦（图 1b）}：从静止启动、突加负载到满速反转，交轴电流 $i_q$ 在 $[-15,\ +15]~\mathrm{A}$ 区间剧烈跳变，而直轴电流 $i_d$（带空心圆虚线）始终死死贴在零轴上，全程最大偏差仅 $\underline{1.776\times 10^{-14}~\mathrm{A}}$。这直接证明前馈解耦彻底消除了非线性交叉耦合，且阶段 1 启动峰值（$1102.87~\mathrm{r/min}$）与阶段 2 负载跌落（$75.36~\mathrm{r/min}$）与第 11 课等效一阶模型\textbf{精确吻合至小数点后两位}；
+  \item \textbf{现象 2：空载限流恒转矩冲刺与调频自适应（图 1a、1c，10$\sim$120 ms）}：$10~\mathrm{ms}$ 启动瞬间 $i_q$ 立即顶在 $+15~\mathrm{A}$ 限幅线上输出 $15.75~\mathrm{N\cdot m}$ 最大转矩，转速仅用 $\underline{8.64~\mathrm{ms}}$ 即达 $900~\mathrm{r/min}$，峰值 $\underline{1102.87~\mathrm{r/min}}$（超调 $10.29\%$）。观察图 1（c）三相定子电流 $i_a, i_b, i_c$：波形包络与 $i_q$ 严格同步，且正弦波疏密随转速升高而\textbf{连续变密}——基波电频率始终自同步锁定 $f_e = p_n n/60$（$1000~\mathrm{r/min}$ 时 $f_e = 66.67~\mathrm{Hz}$），这是矢量控制“永不失步”的物理本质；
+  \item \textbf{现象 3：突加负载下的积分器接管与相电流饱满扩张（120$\sim$240 ms）}：$120~\mathrm{ms}$ 负载突加瞬间，转速出现 $\underline{75.36~\mathrm{r/min}}$ 瞬态跌落，转速环迅速抬升 $i_q$ 与 $T_e$ 将转速无静差拉回 $\underline{999.61~\mathrm{r/min}}$；稳态 $i_q = \underline{2.7043~\mathrm{A}}$、$T_e = \underline{2.8395~\mathrm{N\cdot m}}$（精准平衡 $T_L = 2.0~\mathrm{N\cdot m}$ 与摩擦 $B\omega_m = 0.838~\mathrm{N\cdot m}$），图 1（c）三相正弦幅值同步扩张至 $2.70~\mathrm{A}$；
+  \item \textbf{现象 4：反转过零瞬间的直流冻结与相序自动翻转（图 1a、1c，240$\sim$260 ms）}：$240~\mathrm{ms}$ 发出反转指令，$i_q$ 瞬间切至 $-15~\mathrm{A}$ 满力制动，仅 $\underline{6.80~\mathrm{ms}}$（$t = 246.8~\mathrm{ms}$）转速即穿过零点。在过零点附近，图 1（c）三相电流周期瞬间拉宽至无穷大（短暂呈现直流状态），过零后相序自动从 \textbf{A-B-C 翻转为 A-C-B}，驱动气隙磁场丝滑倒转；反向峰值 $\underline{-1196.02~\mathrm{r/min}}$（超调 $19.60\%$），最终稳锁 $\underline{-1000.27~\mathrm{r/min}}$；
+  \item \textbf{现象 5：反转稳态的第四象限发电回馈制动（图 1a、1d，320$\sim$400 ms）}：图 1（d）揭示了一个极易被忽视的物理奇观——末段转速为负（$-1000~\mathrm{r/min}$），但稳态电磁转矩 $T_e = \underline{+1.1634~\mathrm{N\cdot m}}$（$i_q = +1.1080~\mathrm{A}$）竟然为\textbf{正值}！因为恒定正方向负载 $T_L = +2.0~\mathrm{N\cdot m}$ 如同起重机下放重物般拽着转轴倒转，而摩擦转矩 $B\omega_m = -0.838~\mathrm{N\cdot m}$ 阻碍倒转，故电机必须输出正向制动力矩 $T_e = T_L + B\omega_m = +1.162~\mathrm{N\cdot m}$ 托住重物。此时机械功率 $P_m = T_e\omega_m = \underline{-121.8~\mathrm{W}} < 0$，电机自动转入\textbf{第四象限发电制动}！
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 12 课 Level 4 双闭环 FOC 全工况定量验收表（窗口：$0\sim 400~\mathrm{ms}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收阶段与指标} & \textbf{理论 / 第 11 课} & \textbf{Level 4 实测} & \textbf{机理与一致性} \\
+    \midrule
+    直轴最大偏差 $\max|i_d|$ / $\mathrm{A}$ & $0$（完全解耦） & \underline{$1.78\times 10^{-14}$} & 机器精度零误差解耦 \\
+    阶段 1 启动峰值 / $\mathrm{r/min}$ & $1102.87$（$10.3\%$） & \underline{$1102.87$} & 与第 11 课精确吻合 \\
+    阶段 2 突加负载跌落 / $\mathrm{r/min}$ & $75.36$ & \underline{$75.36$}（$999.6$） & $T_e=2.840~\mathrm{N\cdot m}$ \\
+    阶段 3 反转峰值 / $\mathrm{r/min}$ & 约 $-1200$ & \underline{$-1196.02$} & 过零 $6.80~\mathrm{ms}$，$19.6\%$ \\
+    阶段 3 反转稳态 $T_e$ / $\mathrm{N\cdot m}$ & $+1.1622$ & \underline{$+1.1634$} & 第四象限发电制动 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{机电能量流与四象限运行机理深析}
+观察图 1（a）（c）（d）在 $0\sim 400~\mathrm{ms}$ 内的符号演化，可清晰追踪永磁同步电机在\textbf{第一、二、三、四象限}之间的无缝切换：（1）$10\sim 240~\mathrm{ms}$ 处于\textbf{第一象限正向电动}（$\omega_m>0, T_e>0, P_m = T_e\omega_m > 0$），电功率经逆变器转化为机械动能与克服负载功（$240~\mathrm{ms}$ 稳态输出机械功率 $P_m = 2.84 \times 104.7 = \underline{+297.4~\mathrm{W}}$）；（2）$240\sim 246.8~\mathrm{ms}$ 反转刹车瞬间处于\textbf{第二象限正向回馈制动}（$\omega_m>0, T_e = -15.75~\mathrm{N\cdot m} < 0, P_m < 0$），转子动能被电磁转矩快速抽干；（3）$246.8\sim 265~\mathrm{ms}$ 过零后迅速加速至 $-1000~\mathrm{r/min}$ 处于\textbf{第三象限反向电动}（$\omega_m<0, T_e<0, P_m>0$）；（4）$320\sim 400~\mathrm{ms}$ 反转稳态处于\textbf{第四象限反向发电制动}（$\omega_m<0, T_e=+1.163~\mathrm{N\cdot m}>0, P_m = \underline{-121.8~\mathrm{W}} < 0$），外加恒定位能负载反拖电机发电。这四个象限的平滑无缝穿越，完全得益于 FOC 在任意电角度下对 $i_q$ 符号与幅值的毫秒级精准掌控。
+
+\section{三大工程实战拓展实验与波形特征剖析}
+
+为进一步揭示真实工程中的典型故障与极限边界，本课运行拓展脚本 \textrm{L12\_\allowbreak{}extra\_\allowbreak{}foc\_\allowbreak{}experiments.m} 开展了三组专项对比实验，纯黑白 3 联矢量波形如图 2 所示，定量汇总见表 2。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L12_Extra_FOC_BW.pdf}
+  \caption{第 12 课三大拓展实验：（a）编码器零位偏移电流暴涨；（b）2500 r/min 弱磁破壁；（c）斜坡柔化反转}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{实验 A（编码器零位偏移故障，图 2a）}：当编码器电角度存在偏差 $\Delta\theta_e$ 时，控制器误以为沿 $q$ 轴施加了纯转矩电流，实际仅 $\cos\Delta\theta_e$ 产生有效转矩，其余浪费在无用励磁上。图 2（a）显示，虽然转速外环拼命将转速稳在 $1000~\mathrm{r/min}$，但 $100~\mathrm{ms}$ 突加 $2.0~\mathrm{N\cdot m}$ 后相电流幅值按 $1/\cos\Delta\theta_e$ 急剧恶化：$30^\circ$ 偏移增至 $\underline{3.121~\mathrm{A}}$（铜耗 $1.33\times$）；$60^\circ$ 偏移直接翻倍至 $\underline{5.401~\mathrm{A}}$（\textbf{铜耗暴涨 $\underline{3.99\times}$ 极易烧毁绕组}）；若超过 $90^\circ$ 则转矩反向诱发飞车；
+  \item \textbf{实验 B（超基速 $2500~\mathrm{r/min}$ 电压撞墙与主动弱磁破壁，图 2b）}：$2500~\mathrm{r/min}$ 时永磁反电势 $E_q = 183.3~\mathrm{V}$ 已突破逆变器圆形相电压上限 $U_{\max} = 179.56~\mathrm{V}$。图 2（b）虚线表明，保持 $i_d^* = 0$ 时合成电压死死撞墙，转速最高卡死在 $\underline{2274.14~\mathrm{r/min}}$ 无法达标；注入负直轴弱磁电流 $i_d^* = -10~\mathrm{A}$ 后，感生压降 $\omega_e L_d i_d = -89.0~\mathrm{V}$ 抵消近半反电势，图 2（b）实线一举冲破电压墙并稳稳锁定 $\underline{2501.11~\mathrm{r/min}}$；
+  \item \textbf{实验 C（反转超调机理与斜坡规划柔化，图 2c）}：直接阶跃反转 $+1000\to -1000~\mathrm{r/min}$ 的阶跃幅度（$2000~\mathrm{r/min}$）是启动时的 $2$ 倍，故典 II 型 $10\%$ 相对超调折算为约 $200~\mathrm{r/min}$（即 $\underline{19.73\%}$）。图 2（c）实线在入口加装 $40~\mathrm{ms}$ 斜坡规划器后，峰值由 $-1197.3~\mathrm{r/min}$ 压回 $\underline{-1133.5~\mathrm{r/min}}$（超调降至 $\underline{13.35\%}$），进一步拉宽斜坡可实现无冲击柔顺换向。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 12 课三大拓展实战实验定量结果汇总}
+  \zihao{5}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{分组} & \textbf{工况 / 策略} & \textbf{实测指标} & \textbf{基准 / 倍率} & \textbf{工程结论} \\
+    \midrule
+    实验 A & $0^\circ$ / $30^\circ$ 偏移 & $I_s = 2.70$ / $3.12~\mathrm{A}$ & 铜耗 $1.00\times$ / $1.33\times$ & 装机须标定零位 \\
+    (偏角故障) & \textbf{$60^\circ$ 严重偏移} & \underline{$I_s = 5.401~\mathrm{A}$} & \textbf{铜耗 $\underline{3.99\times}$} & 电流翻倍、绕组过热 \\
+    \midrule
+    实验 B & $i_d^* = 0~\mathrm{A}$ & 最高 $2274.14~\mathrm{r/min}$ & $E_q > U_{\max}$ 撞墙 & 超基速无法达标 \\
+    (2500 弱磁) & \textbf{$i_d^* = -10~\mathrm{A}$} & \underline{$2501.11~\mathrm{r/min}$} & 抵消 $89~\mathrm{V}$ 反电势 & 负 $i_d$ 弱磁破壁 \\
+    \midrule
+    实验 C & 直接阶跃反转 & $-1197.3~\mathrm{r/min}$ & 超调 $19.73\%$ & $2\times$阶跃放大超调 \\
+    (斜坡反转) & \textbf{$40~\mathrm{ms}$ 斜坡} & \underline{$-1133.5~\mathrm{r/min}$} & \underline{超调 $13.35\%$} & 斜坡柔化换向冲击 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{电压极限圆与弱磁扩速数学机理补充}
+图 2（b）中“撞墙与破壁”的物理根源源于逆变器\textbf{电压极限圆约束}（高速下忽略电阻压降 $R_s i$）：
+\begin{equation}
+  u_d^2 + u_q^2 \approx \omega_e^2 \Big[ (L_q i_q)^2 + (L_d i_d + \psi_f)^2 \Big] \le U_{\max}^2
+  \quad \Longrightarrow \quad
+  \omega_{e,\max} = \frac{U_{\max}}{\sqrt{(L_d i_d + \psi_f)^2 + (L_q i_q)^2}}
+\end{equation}
+当保持 $i_d = 0$ 时，空载理论极限转速仅受永磁磁链限制：$n_{\max,0} \approx \frac{30}{\pi p_n}\frac{U_{\max}}{\psi_f} \approx \underline{2450~\mathrm{r/min}}$（计入摩擦电流压降与 $R_s$ 铜耗后实际卡死在 $2274~\mathrm{r/min}$）。一旦主动注入负直轴电流 $i_d = -10~\mathrm{A}$，等效合成磁链 $(L_d i_d + \psi_f)$ 由 $0.175~\mathrm{Wb}$ 骤降至 $0.090~\mathrm{Wb}$（近乎减半），极限转速随之翻倍，从而轻松锁定 $2500~\mathrm{r/min}$。
+
+\section{互动答疑、教材源码对比与知识盲区强化}
+
+\subsection{与袁雷教材整机模型（\textrm{PMSM\_PI\_decomposition.slx}）源码级对比}
+直接解析袁雷教材 \textrm{Chap3/PMSM\_\allowbreak{}PI/PMSM\_\allowbreak{}PI\_\allowbreak{}decomposition.slx} 可知，该模型已一步到位跨入含 SVPWM 与 6 管 IGBT 的开关级整机（对应本课程第 13$\sim$15 课的 Level 5），与本课 Level 4 白箱基准模型的源码级差异见表 3。先在 Level 4 以 $1.78\times 10^{-14}~\mathrm{A}$ 精度验收控制律，再于 Level 5 替换功率级，正是现代 MBD 逐层隔离排错的黄金流程。
+
+\begin{table}[htbp]
+  \centering
+  \caption{袁雷教材整机模型与本课 Level 4 白箱模型源码级对比}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{5.4cm}}
+    \toprule
+    \textbf{比较维度} & \textbf{袁雷 \textrm{PMSM\_PI\_decomposition.slx}} & \textbf{本课 \textrm{L12\_DualLoop\_FOC\_Level4.slx}} \\
+    \midrule
+    功率执行级 & Level 5：SVPWM（$10~\mathrm{kHz}$）+ Universal Bridge IGBT 逆变器 & Level 4：理想三相连续电压源（无开关纹波，纯净验证控制律） \\
+    电机本体 & SimPowerSystems 黑箱模块（$R_s=0.958, \psi_f=0.1827, J=0.003$） & $100\%$ 白箱方程（零工具箱依赖，全程统一 \textrm{pmsm\_params.m}） \\
+    电流环与限幅 & $\omega_{cc}=1100$，前馈画在 PI 外部，电压限幅 $\pm 0.9\,U_{\max}$（$\pm 161.6~\mathrm{V}$） & $\omega_{cc}=1000$，前馈封装于限幅之前，拓展实验采用圆形矢量限幅 \\
+    求解与离散化 & \textrm{ode23tb} 刚性求解器 + 离散 PI（\textrm{Ts}） & \textrm{ode45} 连续求解器，先确立理论零误差基准 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{真实工程落地四大关键盲区强化}
+\begin{enumerate}
+  \item \textbf{第四象限发电回馈与母线泵升电压保护}：反转稳态 $P_m = -121.8~\mathrm{W}$ 的发电能量倒灌回直流母线电容会引起 $U_{dc}$ 剧烈飙升甚至炸管；中小功率须配\textbf{制动斩波管 + 制动电阻}泄能，新能源车则靠双向变流器回充电池；
+  \item \textbf{为何后续必须替换为“三相逆变器 + SVPWM”？}大功率线性交流电源效率极低，工程必须用 $10~\mathrm{kHz}$ 开关斩波脉冲配合绕组电感滤波；接入开关逆变器后，相电压变为高频脉冲方波，电流与转矩将叠加细密开关纹波并引入约 $1.5\,T_s$ 延迟；
+  \item \textbf{圆形矢量限幅 vs 轴向独立限幅}：若 $u_d, u_q$ 各自独立限幅在 $\pm U_{\max}$，合成幅值可达 $\sqrt{2}U_{\max}=254~\mathrm{V}$ 造成严重过调制；按 $\sqrt{u_d^2+u_q^2}\le U_{\max}$ 等比例压缩可同时保住矢量相位并严守逆变器物理边界；
+  \item \textbf{上电电流零漂校准}：电流传感器几十毫安的直流偏置经 Park 变换会转化为基频正弦转矩脉动，故每次使能 PWM 前必须在零电流下采样均值扣除零漂。
+\end{enumerate}
+
+\section{阶段结论、复现文件清单与下课预告}
+
+\begin{enumerate}
+  \item \textbf{里程碑验收结论}：Level 4 双闭环 FOC（\textrm{L12\_\allowbreak{}DualLoop\_\allowbreak{}FOC\_\allowbreak{}Level4.slx}，\textrm{healthy}）在空载启动、突加负载与带载反转全工况下实现了 $\max|i_d|=1.776\times 10^{-14}~\mathrm{A}$ 的完美解耦、相序自动翻转与第四象限发电制动，各项动态指标与第 11 课理论基准严丝合缝；
+  \item \textbf{复现文件清单}：\textrm{pmsm\_params.m}、\textrm{L12\_DualLoop\_FOC\_Level4.slx}、\\ \textrm{L12\_extra\_foc\_experiments.m} 与 \textrm{export\_L12\_figures.m}；在 MATLAB 中依次运行即可复现本文全部数据与黑白矢量曲线；
+  \item \textbf{下课预告（第 13 课）}：正式迈入第四阶段（功率驱动与调制，迈向 Level 5 终极模型）——\textbf{第 13 课：三相电压源型逆变器（M08）建模}，推导 8 种开关状态与三相相电压的精确映射矩阵，剖析共模电压与直流母线利用率极限。
+\end{enumerate}
+
+\end{document}

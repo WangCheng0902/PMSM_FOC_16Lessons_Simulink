@@ -1,0 +1,210 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 12pt,
+    afterskip = 6pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 9pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 6pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第7课：PMSM电磁与机械耦合模型（Level 3）报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.25}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第7课：PMSM电磁与机械耦合模型仿真报告}
+\end{center}
+\vspace{0.3em}
+
+\section{研究目标与建模架构}
+
+\subsection{学习目标与模型升级（Level 3）}
+本课对应五级递进建模中的 \textbf{Level 3（$dq$ 轴电压驱动完整电机模型）}。将第 2 课建立的机械运动子系统（M01）与第 6 课建立的电磁子系统（M02）组成双向机电闭环：前向路径由 M02 输出电磁转矩 $T_e$ 驱动 M01 旋转；反馈路径由 M01 实时输出电角速度 $\omega_e = p_n\omega_m$ 回灌至 M02，自动生成永磁反电动势 $\omega_e\psi_f$ 与交叉耦合电压 $\pm\omega_e L i$。
+
+\subsection{适用限制与仿真配置}
+模型文件为 \textrm{L07\_\allowbreak{}PMSM\_\allowbreak{}Full\_\allowbreak{}Plant\_\allowbreak{}Level3.slx}，暂采用理想 $dq$ 电压输入（不含逆变器开关纹波、磁饱和与电流限幅），求解器 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，统计窗口 $t \in [0,\ 500]~\mathrm{ms}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。
+
+\section{Level 3 主仿真波形逐段深度分析}
+
+主仿真工况：恒定电压输入 $u_d = 0~\mathrm{V}$、$u_q = \underline{60~\mathrm{V}}$，空载启动至 $250~\mathrm{ms}$ 后突加负载转矩 $T_L = \underline{2.0~\mathrm{N\cdot m}}$。纯黑白 4 联矢量波形如图 1 所示，定量验收见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L07_Level3_Main_BW.pdf}
+  \caption{Level 3 机电耦合完整 PMSM 空载启动与突加负载时域仿真波形}
+\end{figure}
+
+\subsection{图 1 逐段波形特征解读}
+\begin{enumerate}
+  \item \textbf{阶段 1：启动瞬间冲击段（$0\sim 10~\mathrm{ms}$）}：$t = 0$ 时转子静止（$\omega_e = 0$），图 1（b）反电动势 $E_q = 0~\mathrm{V}$，毫无阻挡；$60~\mathrm{V}$ 电压直接作用在定子电阻与电感上，导致图 1（c）中 $i_q$ 在 $t = 3.8~\mathrm{ms}$ 飙升出高达 $\underline{12.13~\mathrm{A}}$ 的启动冲击尖峰，图 1（d）电磁转矩同步冲出 $\underline{12.74~\mathrm{N\cdot m}}$；
+  \item \textbf{阶段 2：快速拉升与反电势自刹车段（$10\sim 250~\mathrm{ms}$）}：大启动转矩将转速迅速拉升并稳定在 $\underline{772.2~\mathrm{r/min}}$；同步地，图 1（b）反电动势 $E_q$ 攀升至 $\underline{56.61~\mathrm{V}}$，几乎顶平外加 $60~\mathrm{V}$ 电压，将净电压挤压至仅 $3.39~\mathrm{V}$，使 $i_q$ 断崖回落至 $\underline{0.616~\mathrm{A}}$（$T_e = 0.647~\mathrm{N\cdot m}$，刚好平衡黏性摩擦）。因未做解耦（$u_d = 0$），稳态仍残留 $i_d = 0.589~\mathrm{A}$；
+  \item \textbf{阶段 3：突加负载与反电势自平衡段（$250\sim 500~\mathrm{ms}$）}：$t = 250~\mathrm{ms}$ 突加 $T_L = 2.0~\mathrm{N\cdot m}$ 后，转速跌落至 $\underline{659.6~\mathrm{r/min}}$（跌落 $\underline{14.6\%}$）；反电动势同步跌至 $\underline{48.35~\mathrm{V}}$，自动腾出 $8.26~\mathrm{V}$ 净电压裕度，自发将 $i_q$ 拉升至 $\underline{2.431~\mathrm{A}}$、$T_e$ 升至 $\underline{2.553~\mathrm{N\cdot m}}$（平衡负载与摩擦）。同时耦合加剧，$i_d$ 被拉高至 $\underline{1.986~\mathrm{A}}$，增加无用铜耗。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Level 3 主仿真关键节点定量指标汇总（统计窗口：$0\sim 500~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{运行工况} & \textbf{$n$ / ($\mathrm{r/min}$)} & \textbf{$E_q$ / $\mathrm{V}$} & \textbf{$i_d$ / $\mathrm{A}$} & \textbf{$i_q$ / $\mathrm{A}$} & \textbf{$T_e$ / ($\mathrm{N\cdot m}$)} \\
+    \midrule
+    启动冲击峰值（$t = 3.8~\mathrm{ms}$） & -- & -- & -- & \underline{12.13} & \underline{12.74} \\
+    空载稳态（$t = 250~\mathrm{ms},\ T_L=0$） & \underline{772.2} & \underline{56.61} & 0.589 & 0.616 & 0.647 \\
+    带载稳态（$t = 500~\mathrm{ms},\ T_L=2.0$） & \underline{659.6} & \underline{48.35} & 1.986 & \underline{2.431} & \underline{2.553} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{三大拓展实验仿真与波形特征分析}
+
+为深入领略机电耦合系统的丰富物理行为，运行拓展脚本 \textrm{L07\_\allowbreak{}extra\_\allowbreak{}experiments.m} 开展了三组经典对比实验，纯黑白 3×2 矢量波形如图 2 所示，定量汇总见表 2。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/L07_Extra_Experiments_BW.pdf}
+  \caption{机电耦合模型三大拓展实验对比波形（发电制动、大惯量冲击、弱磁扩速）}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{实验 A：主动短路发电制动（图 2a1、a2）}：$t = 250~\mathrm{ms}$ 将 $u_q$ 由 $60~\mathrm{V}$ 突切为 $0~\mathrm{V}$（等效逆变器下桥臂全通短路）。此时转子高速旋转产生的 $+56.6~\mathrm{V}$ 反电动势瞬间将电机变为发电机，倒灌出 $\underline{-10.18~\mathrm{A}}$ 负向大电流与 $-10.69~\mathrm{N\cdot m}$ 强力反转矩，\textbf{仅用 $\underline{9.1~\mathrm{ms}}$ 即把 $772.2~\mathrm{r/min}$ 急刹至 $50~\mathrm{r/min}$ 以下}，远快于断电自由滑行（虚线）；
+  \item \textbf{实验 B：5 倍大惯量负载启动冲击（图 2b1、b2）}：将 $J$ 由 $0.001$ 增至 $0.005~\mathrm{kg\cdot m^2}$ 后，稳态转速不变，但加速变慢导致反电动势迟迟起不来，\textbf{启动冲击电流峰值由 $12.13~\mathrm{A}$ 抬高至 $\underline{16.45~\mathrm{A}}$ 且高电流持续时间成倍拉长}，绕组焦耳热剧增——说明大惯量风机/离心机必须采用斜坡软启动与电流限幅；
+  \item \textbf{实验 C：弱磁扩速初体验（图 2c1、c2）}：保持 $u_q = 60~\mathrm{V}$ 一伏不加，在 $t = 250~\mathrm{ms}$ 施加 $u_d = -30~\mathrm{V}$ 注入去磁电流 $i_d = \underline{-8.66~\mathrm{A}}$，将合成 $d$ 轴磁链由 $0.175~\mathrm{Wb}$ 削弱至 $0.101~\mathrm{Wb}$。结果电机转速凭空由 $772.2~\mathrm{r/min}$ 飙升至 $\underline{1340.3~\mathrm{r/min}}$（\textbf{提速 $+73.6\%$!}），直观复现了新能源电驱高速弱磁扩速原理。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 7 课三大拓展实验核心定量对比}
+  \zihao{5}
+  \begin{tabular}{p{3.4cm}p{5.4cm}p{5.8cm}}
+    \toprule
+    \textbf{拓展实验} & \textbf{工况设定} & \textbf{关键仿真结果与工程意义} \\
+    \midrule
+    实验 A：主动短路制动 & $t=250~\mathrm{ms}$ 时 $u_q: 60\to 0~\mathrm{V}$ & 制动负电流峰值 $-10.18~\mathrm{A}$，$9.1~\mathrm{ms}$ 急刹停；高速故障保护核心手段 \\
+    实验 B：大惯量冲击 & $J = 0.001$ vs $0.005~\mathrm{kg\cdot m^2}$ & 峰值电流 $12.13\to 16.45~\mathrm{A}$ 且持续拉长；大惯量必须斜坡软启与限流 \\
+    实验 C：弱磁扩速 & 恒定 $u_q=60~\mathrm{V}$，$u_d: 0\to -30~\mathrm{V}$ & $i_d = -8.66~\mathrm{A}$ 削弱磁链，转速 $772.2\to 1340.3~\mathrm{r/min}$（$+73.6\%$） \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+\subsection{专题深化：电机反电动势（Back-EMF）的具象理解与五大作用}
+\textbf{具象化比喻（水泵向高处水塔打水）}：外加电压 $u_q$ 是水泵出口压力，绕组电阻 $R_s$ 是水管阻力，电流 $i_q$ 是水流大小，而\textbf{反电动势 $E_q = \omega_e\psi_f = p_n\psi_f\omega_m$ 就是水塔里已经蓄起的水位反压}。空塔启动（$E_q=0$）时水流狂涌；满塔稳态（$E_q\approx u_q$）时水流变细；突加负载放水（$E_q$ 跌落）时压差拉大自动补水；主动短路撤掉水泵（$u_q=0$）时水塔反压瞬间倒灌放空（急刹停）。反电动势在电机中发挥五大核心作用：
+\begin{enumerate}
+  \item \textbf{机电能量转换的唯一桥梁}：电流流过 $R_s$ 只生废热，唯有 $i_q$ 顶着 $E_q$ 做功（$P_{\mathrm{em}} = \frac{3}{2}E_q i_q$）才将电能转化为机械能；
+  \item \textbf{天然限流阀与隐形比例负反馈}：启动后自动压低冲击电流，带载时自动增流抗扰；
+  \item \textbf{划定基速天花板}：不弱磁时转速受限于 $E_q \le U_{\mathrm{dc}}/\sqrt{3}$；
+  \item \textbf{再生制动发电引擎}：滑行或下坡时充当发电机电源回收动能；
+  \item \textbf{无感 FOC 的隐形眼睛}：滑模观测器通过估算 $e_\alpha, e_\beta$ 反推转子位置 $\theta_e = \mathrm{atan2}(-e_\alpha, e_\beta)$（也解释了为何零速下 $E_q\approx 0$ 导致无感启动最难）。
+\end{enumerate}
+
+\subsection{盲区 2：为何本课突加负载只掉速 $14.6\%$（第 2 课掉了 $50\%$）？}
+第 2 课转矩 $T_e$ 被人为钉死；本课恒定的是电压 $u_q$，负载下拉转速触发“$\omega_m\downarrow \Rightarrow E_q\downarrow \Rightarrow (u_q-E_q)\uparrow \Rightarrow i_q\uparrow \Rightarrow T_e\uparrow$”的天然比例（P）负反馈，故抗扰能力大幅增强。但因缺乏积分（I）环节仍存在 $14.6\%$ 静差，需在第 11 课引入转速 PI 彻底消除。
+
+\subsection{盲区 3：满压硬启动风险与三相完整本体组装路线}
+若直接施加 $u_q = 150~\mathrm{V}$ 硬启动，堵转理论极限电流 $I_{\mathrm{stall}} = 150/2.875 \approx \underline{52.2~\mathrm{A}}$，瞬态冲击轻松突破 $30~\mathrm{A}$，极易引发\textbf{功率管击穿、永磁体退磁、机械打齿与母线塌陷}，故第 9 课必须建立带限幅的电流内环。此外，只需在 \textrm{M02+M01} 输入端套入 \textrm{Clarke+Park}、输出端套入 \textrm{InvPark+InvClarke}（共用 $\theta_e$），即可升级为第 8 课输入 $u_{abc}$、输出 $i_{abc}$ 的完整三相白箱电机本体。
+
+\section{源文件与复现方法}
+保留源文件：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L07\_\allowbreak{}PMSM\_\allowbreak{}Full\_\allowbreak{}Plant\_\allowbreak{}Level3.slx}、\textrm{L07\_\allowbreak{}extra\_\allowbreak{}experiments.m}、矢量图 \textrm{L07\_\allowbreak{}Level3\_\allowbreak{}Main\_\allowbreak{}BW.pdf} 与 \textrm{L07\_\allowbreak{}Extra\_\allowbreak{}Experiments\_\allowbreak{}BW.pdf} 及本报告源码 \textrm{L07\_\allowbreak{}PMSM\_\allowbreak{}Full\_\allowbreak{}Plant\_\allowbreak{}Level3\_\allowbreak{}Report.tex}。在 MATLAB 中依次运行 \textrm{pmsm\_\allowbreak{}params}、\textrm{sim('L07\_\allowbreak{}PMSM\_\allowbreak{}Full\_\allowbreak{}Plant\_\allowbreak{}Level3')} 与 \textrm{L07\_\allowbreak{}extra\_\allowbreak{}experiments} 即可完整复现全部图表与数据。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、原生 LaTeX 公式与角标、A4 边距、页眉页脚、三线表及两张纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\clearpage
+\section{专题补遗：电机的“耦合”与 $i_d = 0$ 解耦深度解析}
+
+在学习永磁同步电机矢量控制时，“耦合”与“解耦”高频出现，初学者极易把不同层面的概念混为一谈。实际上，电机中的耦合与解耦分为\textbf{三个递进层次}，见表 3。
+
+\begin{table}[h!]
+  \centering
+  \vspace{-4pt}
+  \caption{永磁同步电机中三层“耦合”现象与对应“解耦”手段汇总}
+  \zihao{5}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{p{2.9cm}p{5.4cm}p{6.2cm}}
+    \toprule
+    \textbf{耦合层次} & \textbf{什么和什么耦合？} & \textbf{对应的解耦手段} \\
+    \midrule
+    第 1 层：三相磁路耦合 & 静止 $a, b, c$ 三相绕组互差 $120^\circ$（不垂直），互感与磁链随 $\theta_e$ 时变 & \textbf{Clarke + Park 变换}：投影到同步旋转正交 $d, q$ 轴，消除互感与时变参数 \\
+    第 2 层：磁链与转矩耦合 & 单套定子电流既改变气隙磁场（$i_d$），又产生电磁转矩（$i_q$） & \textbf{$i_d^* = 0$ 策略}：锁定主磁场恒等于 $\psi_f$，实现转矩与 $i_q$ 的严格线性解耦 \\
+    第 3 层：$d$-$q$ 电压交叉耦合 & $q$ 轴电流在 $d$ 轴产生 $-\omega_e L_q i_q$，$d$ 轴电流在 $q$ 轴产生 $+\omega_e L_d i_d$ & \textbf{前馈电压解耦（第 10 课）}：PI 输出后实时叠加 $\mp\omega_e L i$ 抵消串扰 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{-4pt}
+\end{table}
+
+\subsection{为什么令 $i_d = 0$ 就能实现“磁链—转矩解耦”？}
+对照最容易控制的\textbf{他励直流电机}即可一秒理解：直流电机有两套独立绕组——励磁绕组管“磁场强弱”，电枢绕组管“转矩大小”，互不干扰；而永磁同步电机只有一套定子绕组。当我们把定子电流按转子位置分解为 $d$ 轴（沿永磁体 N 极）和 $q$ 轴（超前 $90^\circ$ 切向），并强令 \textbf{$i_d = 0$} 时：
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{磁场通道锁定为常数}：定子在 $d$ 轴不产生增磁或去磁分量，主气隙磁链恒等于转子永磁体磁链（$\psi_d = L_d\cdot 0 + \psi_f \equiv \psi_f$），等效于直流电机的“恒定励磁”；
+  \item \textbf{转矩通道彻底独立线性化}：全部定子电流均垂直打在 $q$ 轴专门出力，电磁转矩退化为 $T_e = \frac{3}{2}p_n\psi_f i_q = K_t i_q$，等效于直流电机的“电枢电流”。
+\end{enumerate}
+由此，“管磁场的 $d$ 轴”与“管转矩的 $q$ 轴”彻底分家，调节 $i_q$ 时主磁场不再跟着波动。
+
+\subsection{关键纠偏：令 $i_d^* = 0$ 后，电压交叉耦合就自动消失了吗？}
+\textbf{不会！这是初学者最容易混淆的关键误区。}观察 $dq$ 电压方程：
+\begin{equation}
+  u_d = R_s i_d + L_d\frac{\mathrm{d}i_d}{\mathrm{d}t} - \omega_e L_q i_q, \qquad
+  u_q = R_s i_q + L_q\frac{\mathrm{d}i_q}{\mathrm{d}t} + \omega_e L_d i_d + \omega_e\psi_f
+\end{equation}
+即便系统已将 $i_d$ 控至 $0$，使 $q$ 轴中的 $+\omega_e L_d i_d = 0$，但只要电机在旋转（$\omega_e \neq 0$）且输出转矩（$i_q \neq 0$），\textbf{$d$ 轴中的交叉耦合电动势 $-\omega_e L_q i_q$ 依然存在，并时刻试图把 $i_d$ 拽离零点}（正如第 6 课阶段 2 与第 7 课带载仿真中 $u_d = 0$ 时 $i_d$ 被串扰拉升至 $1.70\sim 1.99~\mathrm{A}$）。
+
+\textbf{终极结论}：完整的矢量解耦需要“策略 + 电路”双管齐下——\textbf{用 $i_d^* = 0$ 实现磁链与转矩的物理静态解耦，再配合 $d$-$q$ 电压前馈解耦（$-\omega_e L_q i_q$）抵消高速交叉串扰，才能把 $i_d$ 真正牢牢按死在零点上。}
+
+\end{document}

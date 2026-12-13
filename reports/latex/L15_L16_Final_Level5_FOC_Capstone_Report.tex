@@ -1,0 +1,231 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第15--16课：Level 5开关级FOC整机与结课总验收报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表与紧凑排布
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti Level 5开关级FOC整机与结课总验收报告}
+\end{center}
+\vspace{0.15em}
+
+\section{Level 5 终极纯基础块架构与三区规范排布}
+
+本报告为 16 课永磁同步电机矢量控制（FOC）建模仿真课程的\textbf{收官总验收报告（涵盖第 15 课 Level 5 开关级整机合体与第 16 课全工况压力测试及工业落地指南）}。核心模型 \textrm{L15\_\allowbreak{}Full\_\allowbreak{}Switching\_\allowbreak{}FOC\_\allowbreak{}Level5.slx} 彻底拔除第 12 课的理想电压源，正式接入第 14 课 \textrm{M07\_\allowbreak{}SVPWM}（$10~\mathrm{kHz}$ 七段式马鞍波）与第 13 课 \textrm{M08\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter}（$U_{dc}=311~\mathrm{V}$ 开关桥臂），并严格满足三项工业级 MBD 验收标准：
+\begin{enumerate}
+  \item \textbf{100\% 纯基础数学块与子系统复用}：全模型 \textrm{Fcn} 模块数量严格为 \underline{0}，直接复用 L11 的 \textrm{M06\_\allowbreak{}Speed\_\allowbreak{}PI}、L12 的 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled}、L13 的 \textrm{M08\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter}、L14 的 \textrm{M07\_\allowbreak{}SVPWM} 及纯基础块重构的三相电机与坐标变换；
+  \item \textbf{经典三区无交叉排布}：上排一字排开前向控制与功率主干，中下独立布置反馈 \textrm{M03\_\allowbreak{}Clarke\_\allowbreak{}Park\_\allowbreak{}FB}，右下归类 \textrm{Scope} 与观测端口，长距反馈统一以 \textrm{Goto/From} 标签互联；
+  \item \textbf{结构健康与极速仿真}：经 \textrm{model\_check} 检验为 \textbf{status: healthy（0 错误，0 警告）}；求解器 \textrm{ode45}（最大步长 $5~\mu\mathrm{s}$），全套 $350~\mathrm{ms}$（$3500$ 个 $10~\mathrm{kHz}$ PWM 周期）仿真仅耗时 \underline{$2.93~\mathrm{s}$}！
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth, trim=3mm 42mm 3mm 42mm, clip]{figures/L15_BlockDiagram_BW.pdf}
+  \caption{第 15 课 Level 5 终极开关级全纯基础块 FOC 模型三区规范排布总图（\textrm{0} 个 \textrm{Fcn} 模块）}
+\end{figure}
+
+\section{Level 5 vs Level 4 宏观对标与微观开关纹波剖析}
+
+在 $10~\mathrm{ms}$ 空载启动（$0\to +1000~\mathrm{r/min}$）、$120~\mathrm{ms}$ 突加额定负载（$2.0~\mathrm{N\cdot m}$）、$220~\mathrm{ms}$ 带载满速反转（$+1000\to -1000~\mathrm{r/min}$）基准工况下，纯黑白 4 联全工况与局部放大波形如图 2 所示，与第 12 课 Level 4 理想源的定量对标见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.91\textwidth]{figures/L15_Level5_Main_BW.pdf}
+  \caption{第 15 课 Level 5 开关级全系统 FOC 仿真波形（含 175$\sim$210 ms 稳态 10 kHz 开关纹波局部放大）}
+\end{figure}
+
+\subsection{图 2 宏观一致性与微观开关特征深度解读}
+\begin{enumerate}
+  \item \textbf{图 2（a）宏观“无感”继承}：尽管底层电压已切换为 $\pm 207.3~\mathrm{V}$ 的 $10~\mathrm{kHz}$ 脉冲，但经定子电感 $L_s$ 与转轴惯量 $J$ 双重低通滤波，启动峰值（$\underline{1102.90~\mathrm{r/min}}$）、突加负载跌落（$\underline{75.37~\mathrm{r/min}}$）与反转峰值（$\underline{-1196.26~\mathrm{r/min}}$）均与 Level 4 误差小于 $0.3~\mathrm{r/min}$；
+  \item \textbf{图 2（b）（c）微观 $10~\mathrm{kHz}$ 开关纹波首次现形}：放大 $175\sim 210~\mathrm{ms}$ 额定带载稳态可见，受图 2（c）五电平 PWM 脉冲直接激励，$i_d$ 在 $0~\mathrm{A}$ 附近以 $10~\mathrm{kHz}$ 锯齿抖动（峰峰值 $\underline{0.277~\mathrm{A}}$），$i_q$ 在 $2.720~\mathrm{A}$ 附近抖动（峰峰值 $\underline{0.312~\mathrm{A}}$），映射出 $\underline{0.327~\mathrm{N\cdot m}}$ 的高频电磁转矩脉动；
+  \item \textbf{图 2（d）额定负载电流 THD（$\underline{3.67\%}$）物理归因}：开关纹波绝对幅值主要由 $U_{dc}$、$L_s$ 与 $f_{\mathrm{sw}}$ 决定（约 $0.3~\mathrm{A}$）；第 13 课大电流 $33.7~\mathrm{A}$ 时相对占比仅 $0.36\%$，而本课额定负载基波仅 $2.723~\mathrm{A}$，故相对 THD 为 $3.67\%$（满足工业优良标准 $<5\%$），印证了\textbf{轻载 THD 必然高于重载}的电力电子规律。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Level 5 开关级 FOC（L15）与 Level 4 理想源 FOC（L12）全工况定量对标表}
+  \zihao{5}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收指标} & \textbf{Level 4（理想）} & \textbf{Level 5（10 kHz）} & \textbf{对标结论} \\
+    \midrule
+    启动峰值 / $\mathrm{r/min}$ & $1102.87$（$10.3\%$） & \underline{$1102.90$（$10.3\%$）} & 宏观高度重合 \\
+    突加 $2~\mathrm{N\cdot m}$ 跌落 / $\mathrm{r/min}$ & $75.36$ & \underline{$75.37$} & 抗扰完全继承 \\
+    满速反转峰值 / $\mathrm{r/min}$ & $-1196.02$ & \underline{$-1196.26$} & 第四象限制动 \\
+    稳态 $i_d$ / $i_q$ 纹波 / $\mathrm{A}$ & $0.000$ / $0.000$ & \underline{$0.277$} / \underline{$0.312$} & 真实开关锯齿 \\
+    转矩脉动与电流 THD & $0.000$ / $0.00\%$ & \underline{$0.327~\mathrm{N\cdot m}$} / \underline{$3.67\%$} & 工业优良指标 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{第 16 课综合压力测试：四大极端工况全角度验收}
+
+为全面考核整机鲁棒性，在不修改标称控制器参数前提下，通过 \textrm{L15\_\allowbreak{}comprehensive\_\allowbreak{}stress\_\allowbreak{}test.m} 基于 \textrm{Simulink.SimulationInput} 对 Level 5 整机施加了四大严苛压力测试（纯黑白 2×2 对比如图 3，量化汇总见表 2）：
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L15_Stress_Test_BW.pdf}
+  \caption{第 16 课 Level 5 整机全角度压力测试：（a）转速全貌；（b）3J+4 N·m 重载；（c）220 V 欠压降纹波；（d）高温 Rs+50\%}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{$3J$ 大惯量 + $4~\mathrm{N\cdot m}$ 双倍重载（图 3a、3b）}：惯量暴增 $3$ 倍、负载翻倍，启动 $90\%$ 上升自然延至 $20.81~\mathrm{ms}$，峰值 $1218.7~\mathrm{r/min}$（超调 $21.9\%$），稳态稳健输出 $\underline{5.207~\mathrm{N\cdot m}}$ 电磁转矩，得益于反计算抗饱和全程无飞冲发散；
+  \item \textbf{母线欠压 $-29.3\%$（$U_{dc}=220~\mathrm{V}$，图 3c）}：因 \textrm{M07\_\allowbreak{}SVPWM} 自带实时 $U_{dc}/2$ 母线前馈归一化，只要 $U_{\max}=127.0~\mathrm{V}$ 仍高于当前反电势，宏观转速曲线与 $311~\mathrm{V}$ \textbf{精确重合至小数点后一位}；更巧妙的是，因开关电压台阶正比于 $U_{dc}$，欠压后 $10~\mathrm{kHz}$ 转矩纹波反由 $0.327$ 降至 $\underline{0.247~\mathrm{N\cdot m}}$（\textbf{下降 $25\%$}），揭示了新能源车低速降母线降噪的工程奥秘；
+  \item \textbf{高温绕组电阻漂移 $+50\%$（$R_s = 4.31~\Omega$，图 3d）}：模拟铜绕组升温 $125^\circ\mathrm{C}$，标称控制器下启动仅慢 $0.29~\mathrm{ms}$，负载跌落仅多 $3.4~\mathrm{r/min}$，热漂移鲁棒性极佳。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 16 课 Level 5 开关级整机四大极端工况压力测试量化汇总表}
+  \zihao{5}
+  \setlength{\tabcolsep}{2.8pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{压力测试工况} & \textbf{启动 90\% / 峰值} & \textbf{负载跌落} & \textbf{稳态 $T_e$} & \textbf{$i_d$ / $T_e$ 纹波} \\
+    \midrule
+    1. 标称（$311~\mathrm{V}, 1J, 2~\mathrm{N\cdot m}$） & $8.60~\mathrm{ms}$ / $1102.9$ & $75.4~\mathrm{r/min}$ & $2.856~\mathrm{N\cdot m}$ & $0.277~\mathrm{A}$ / $0.327$ \\
+    2. $3J$ 大惯量 + $4~\mathrm{N\cdot m}$ 重载 & $20.81~\mathrm{ms}$ / $1218.7$ & $132.8~\mathrm{r/min}$ & \underline{$5.207~\mathrm{N\cdot m}$} & $0.301~\mathrm{A}$ / $0.891$ \\
+    3. 母线欠压 $-29\%$（$220~\mathrm{V}$） & \underline{$8.60~\mathrm{ms}$ / $1102.9$} & \underline{$75.4~\mathrm{r/min}$} & $2.856~\mathrm{N\cdot m}$ & $0.276~\mathrm{A}$ / \underline{$0.247$} \\
+    4. 高温电阻 $+50\%$（$4.31~\Omega$） & $8.89~\mathrm{ms}$ / $1121.7$ & $78.8~\mathrm{r/min}$ & $2.854~\mathrm{N\cdot m}$ & $0.290~\mathrm{A}$ / $0.332$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑、嵌入式落地指南与 16 课知识体系总览}
+
+\subsection{第 15 课答疑与 STM32 / TI C2000 嵌入式量产改造清单}
+\begin{enumerate}
+  \item \textbf{为何数字 FOC 的 ADC 采样必须对齐 SVPWM 载波波峰/波谷？}在 \textrm{000}/\textrm{111} 正中时刻所有 IGBT 均处于静止无开关毛刺状态，且奇对称锯齿纹波中点恰好等于该周期真实平均电流，相当于\textbf{免费零延迟低通滤波}；
+  \item \textbf{为何 $180\sim 210~\mathrm{ms}$ 转速均值 $995.96~\mathrm{r/min}$ 差 $4~\mathrm{r/min}$？}距 $120~\mathrm{ms}$ 突加负载仅过去 $2.4\,\tau_n$（$\tau_n=25~\mathrm{ms}$），尚处指数收敛尾段，延至 $5\,\tau_n$ 即严格归零静差；
+  \item \textbf{量产芯片 4 步落地改造}：（a）控制器全面离散化（电流环 $10~\mathrm{kHz}$、转速环 $1~\mathrm{kHz}$）；（b）反 Park 加入 $1.5\,T_s$ 数字延迟角度超前补偿 $\theta_e' = \theta_e + 1.5\omega_e T_s$；（c）加入圆形电压限幅与硬件死区补偿；（d）完善上电电流零漂校准、编码器零位标定及硬件过流/过压封波保护。
+\end{enumerate}
+
+\subsection{第 1$\sim$16 课五级渐进建模体系总验收表}
+\begin{table}[htbp]
+  \centering
+  \caption{PMSM 矢量控制 16 课五级渐进学习与白箱仿真成果总览}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{ll>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{5.0cm}}
+    \toprule
+    \textbf{阶段 / 等级} & \textbf{对应课次} & \textbf{核心模型与模块} & \textbf{里程碑验收成果} \\
+    \midrule
+    阶段 1（Level 1） & 第 1$\sim$3 课 & 总体架构、\textrm{M01} 机械模型、旋转磁场 & 确立系统框图与 $\tau_m=0.125~\mathrm{s}$、$T_e=K_t i_q$ \\
+    阶段 2（Level 2--3） & 第 4$\sim$8 课 & Clarke/Park、\textrm{M02} 电磁、完整三相电机 & 攻克反电势与 $d$-$q$ 耦合，精度对齐至 $10^{-13}$ \\
+    阶段 3（Level 4） & 第 9$\sim$12 课 & \textrm{M05} 解耦电流环、\textrm{M06} 转速环、双闭环 & $1.78\times 10^{-14}~\mathrm{A}$ 完美解耦与四象限制动 \\
+    阶段 4（Level 5） & 第 13$\sim$16 课 & \textrm{M08} 逆变器、\textrm{M07} SVPWM、终极整机 & $100\%$ 纯基础块复用，四大压力测试全通过 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{全系列课程结课总评、源码归档索引与进阶路线}
+
+\subsection{16 课全系列模型与脚本归档速查表}
+历经 16 课从零到一的系统学习与白箱搭建，你已完整掌握了永磁同步电机矢量控制从物理方程、坐标变换、双闭环 PI 整定与前馈解耦、抗积分饱和，到 SVPWM 马鞍波调制与三相开关逆变器的全链路建模与仿真验证能力。全套 \textrm{healthy} 级 Simulink 模型、统一参数脚本 \textrm{pmsm\_params.m} 及拓展实验脚本均已归档于项目目录 \textrm{pmsm\_foc\_learning}（见表 4），全部对应黑白打印版 LaTeX 正式报告均存于 \textrm{reports/} 目录。
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 1$\sim$16 课全套 Simulink 白箱模型与核心脚本归档速查表}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{cl>{\raggedright\arraybackslash}p{6.0cm}}
+    \toprule
+    \textbf{课次} & \textbf{核心模型 / 脚本文件} & \textbf{关键验证指标与定位} \\
+    \midrule
+    L01--L03 & \textrm{L01\_PMSM\_System\_Architecture.slx} 等 & 顶层框图、\textrm{M01} 机械模型、旋转磁场与转矩 \\
+    L04--L05 & \textrm{L04\_Clarke\_Transform.slx} / \textrm{L05\_Park} & 等幅值 $2/3$ Clarke、$d$ 轴对齐 A 轴 Park 变换 \\
+    L06--L08 & \textrm{L06\_M02} / \textrm{L07\_Level3} / \textrm{L08\_ThreePhase} & $d$-$q$ 电磁耦合、反电势、完整三相白箱本体 \\
+    L09--L10 & \textrm{L09\_Current\_Loop\_PI} / \textrm{L10\_Decoupled} & 带宽法 $\omega_{cc}=1000$、前馈解耦消除 $-4.76~\mathrm{A}$ 冲击 \\
+    L11--L12 & \textrm{L11\_Speed\_Loop\_PI} / \textrm{L12\_FOC\_Level4} & 典 II 型抗饱和转速环、Level 4 零误差双闭环 \\
+    L13--L14 & \textrm{L13\_Inverter\_M08} / \textrm{L14\_SVPWM\_M07} & 100\% 纯基础块五电平逆变器与 $+15.47\%$ 马鞍波 \\
+    L15--L16 & \textrm{L15\_Full\_Switching\_FOC\_Level5.slx} & 0 \textrm{Fcn} 纯基础块终极开关级整机与四大压力测试 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\subsection{结课后的四大高阶进阶研究方向}
+在彻底吃透本套 16 课标准 SPMSM 有感双闭环 FOC 底座之后，后续科研论文、毕业设计或工程项目可直接沿以下 4 条经典高阶路线继续攀登：
+\begin{enumerate}
+  \item \textbf{无位置传感器控制（Sensorless FOC）}：撤掉机械编码器，利用反电动势滑模观测器（SMO）、磁链观测器或高频方波注入（零低速）配合锁相环（PLL）实时估算 $\hat{\theta}_e$ 与 $\hat{\omega}_e$，大幅降低成本并提升可靠性；
+  \item \textbf{内置式永磁同步电机（IPMSM）与 MTPA / 自动弱磁}：针对 $L_d \neq L_q$ 的凸极电机（新能源车驱动主流），挖掘磁阻转矩 $\frac{3}{2}p_n(L_d - L_q)i_d i_q$ 实现最大转矩电流比（MTPA）节能控制，并增加电压反馈外环实现全速域平滑自动弱磁（FW）与 MTPV 控制；
+  \item \textbf{先进非线性与预测控制}：用模型预测电流控制（FCS-MPC）、自抗扰控制（ADRC / ESO 负载转矩观测前馈）或模糊自适应 PI 替代经典 PI，进一步突破突加负载跌落与参数摄动瓶颈；
+  \item \textbf{代码生成与硬件在环（HIL / 实机跑转）}：将本套纯基础块控制器配置为离散定步长模型，通过 Simulink Embedded Coder 一键生成 ANSI C 代码部署至 TI C2000 或 STM32G4 开发板，完成从仿真到真实电机旋转的终极闭环！
+\end{enumerate}
+
+\vspace{0.8em}
+\noindent\textbf{结语}：祝贺你圆满完成永磁同步电机矢量控制（PMSM FOC）16 课全流程白箱建模与仿真学习！愿这套亲手搭起、逐页验收的理论体系与仿真工程，成为你深耕电机驱动与电力电子领域的长久利器。
+
+\end{document}

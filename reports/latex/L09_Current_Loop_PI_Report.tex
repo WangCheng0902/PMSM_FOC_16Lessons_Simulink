@@ -1,0 +1,163 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标规范表 1)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 11pt,
+    afterskip = 5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 8pt,
+    afterskip = 4pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 5pt,
+    afterskip = 3pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第9课：电流环PI控制及参数整定（M05）报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.20}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第9课：电流环PI控制及参数整定仿真报告}
+\end{center}
+\vspace{0.2em}
+
+\section{研究目标与带宽法 PI 整定原理}
+
+\subsection{学习目标与建模边界}
+本课正式迈入第三阶段（控制系统建模），聚焦矢量控制内环——\textbf{电流环 PI 控制器（M05）}。目标为掌握基于零极点对消（带宽法）的电流环 PI 参数整定公式，在 Simulink 中搭建带电压限幅（$\pm U_{\max}$）与积分钳位抗饱和的白箱 PI 控制器，并在恒速工况（$n = 1000~\mathrm{r/min}$）下验证纯 PI 电流环的跟踪性能与抗扰短板。\textbf{适用限制}：本课为连续时间理想电流反馈，暂未加入前馈解耦项（留待第 10 课对照凸显解耦效果）及数字采样延迟。
+
+\subsection{零极点对消法（带宽法）PI 参数推导}
+暂忽略 $d$-$q$ 交叉耦合与反电动势扰动，单轴定子绕组为一阶 RL 环节：$G_{\mathrm{RL}}(s) = 1/(Ls + R_s)$。采用并联型 PI 控制器 $G_{\mathrm{PI}}(s) = K_p + K_i/s = (K_p s + K_i)/s$，令控制器零点严格对消电机极点：
+\begin{equation}
+  K_{p,d} = L_d\omega_{cc}, \qquad K_{p,q} = L_q\omega_{cc}, \qquad K_{i,d} = K_{i,q} = R_s\omega_{cc}
+\end{equation}
+其中 $\omega_{cc}$ 为期望电流环闭环带宽（$\mathrm{rad/s}$）。此时开环与闭环传递函数分别化简为：
+\begin{equation}
+  G_{\mathrm{open}}(s) = \frac{\omega_{cc}(Ls+R_s)}{s(Ls+R_s)} = \frac{\omega_{cc}}{s}, \qquad
+  G_{\mathrm{cl}}(s) = \frac{\omega_{cc}}{s + \omega_{cc}}
+\end{equation}
+可见理想闭环退化为\textbf{无超调、零静差、时间常数为 $\tau_{cc} = 1/\omega_{cc}$ 的标准一阶低通环节}。取 $\omega_{cc} = \underline{1000~\mathrm{rad/s}}$（$\tau_{cc} = \underline{1.00~\mathrm{ms}}$），结合 \textrm{pmsm\_\allowbreak{}params.m} 参数算得：
+\begin{equation}
+  K_{p,d} = K_{p,q} = 0.0085\times 1000 = \underline{8.5~\mathrm{V/A}}, \qquad
+  K_{i,d} = K_{i,q} = 2.875\times 1000 = \underline{2875~\mathrm{V/(A\cdot s)}}
+\end{equation}
+
+\section{Simulink 仿真与逐段波形深度分析}
+
+模型文件为 \textrm{L09\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}PI.slx}，求解器 \textrm{ode45}，最大步长 $5\times 10^{-5}~\mathrm{s}$，统计窗口 $t \in [0,\ 60]~\mathrm{ms}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。测试工况：恒速 $1000~\mathrm{r/min}$（反电势 $E_q = 73.30~\mathrm{V}$），$i_d^* \equiv 0~\mathrm{A}$，$i_q^*$ 在 $10~\mathrm{ms}$ 由 $0\to 5.0~\mathrm{A}$ 阶跃、$35~\mathrm{ms}$ 由 $5.0\to 2.0~\mathrm{A}$ 回落。纯黑白 3 联矢量波形如图 1 所示，定量验收见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L09_Current_PI_BW.pdf}
+  \caption{纯 PI 电流内环（M05）在 $1000~\mathrm{r/min}$ 下的电流跟踪、耦合扰动与输出电压波形}
+\end{figure}
+
+\subsection{图 1 逐段波形特征解读}
+\begin{enumerate}
+  \item \textbf{阶段 1：初始抗反电势冲击段（$0\sim 10~\mathrm{ms}$）}：$t=0$ 时指令 $i_q^* = 0$，但积分器初值为 $0~\mathrm{V}$，突遇 $73.30~\mathrm{V}$ 永磁反电动势，导致图 1（a）中 $i_q$ 被瞬间倒撞出 $\underline{-4.76~\mathrm{A}}$ 的大负峰；随后图 1（c）中 $q$ 轴积分器在 $5~\mathrm{ms}$ 内迅速爬升至 $73.30~\mathrm{V}$ 顶住反电势，将 $i_q$ 强行拉回 $0.000~\mathrm{A}$；
+  \item \textbf{阶段 2：阶跃拉升与交叉耦合扰动段（$10\sim 35~\mathrm{ms}$）}：图 1（a）中 $i_q$ 仅用 $\underline{1.30~\mathrm{ms}}$ 即达 $63.2\%$（紧贴理论 $1.00~\mathrm{ms}$），峰值 $\underline{5.099~\mathrm{A}}$（超调不足 $2\%$），稳态精准锁定 $\underline{5.00~\mathrm{A}}$；但图 1（b）暴露了纯 PI 的短板——阶跃瞬间 $i_q$ 突增使 $-\omega_e L_q i_q$ 猛推 $d$ 轴，将 $i_d$ 顶出高达 $\underline{+1.247~\mathrm{A}}$ 的显著扰动峰，纯 PI 需花约 $10~\mathrm{ms}$ 才将其压回 $0~\mathrm{A}$；
+  \item \textbf{阶段 3：阶跃回落与积分器“自学”段（$35\sim 60~\mathrm{ms}$）}：$i_q$ 迅速回落并稳在 $\underline{2.00~\mathrm{A}}$，$i_d$ 反向出现负向扰动坑后归零；末段图 1（c）控制器自动输出 $u_d^* = \underline{-7.11~\mathrm{V}}$（理论解耦值 $-7.12~\mathrm{V}$）与 $u_q^* = \underline{79.06~\mathrm{V}}$（理论 $E_q + R_s i_q = 79.05~\mathrm{V}$），证明 PI 积分器在稳态能“自学”抵消全部扰动，但动态过程必然先挨一记瞬态冲击。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 9 课纯 PI 电流环闭环仿真定量验收（$\omega_{cc}=1000~\mathrm{rad/s}$，统计窗口：$0\sim 60~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收指标} & \textbf{理论参考值} & \textbf{Simulink 仿真值} & \textbf{性能评价} \\
+    \midrule
+    $0\sim 10~\mathrm{ms}$ 初始反电势冲击峰 / $\mathrm{A}$ & 0（理想前馈） & \underline{$-4.76$} & 纯 PI 事后救火短板 \\
+    $10~\mathrm{ms}$ 阶跃 $63.2\%$ 上升时间 / $\mathrm{ms}$ & 1.00（$1/\omega_{cc}$） & \underline{1.30} & 受交叉耦合略微拖慢 \\
+    $10~\mathrm{ms}$ 阶跃 $i_d$ 最大耦合扰动峰 / $\mathrm{A}$ & 0（理想解耦） & \underline{+1.247} & 第 10 课前馈解耦重点消除 \\
+    $35~\mathrm{ms}$ 末段稳态电流 $i_q,\ i_d$ / $\mathrm{A}$ & 2.000,\ 0.000 & \underline{1.998},\ \underline{0.002} & 严格零稳态误差 \\
+    末段稳态输出电压 $u_d^*,\ u_q^*$ / $\mathrm{V}$ & $-7.12$,\ 79.05 & \underline{$-7.11$},\ \underline{79.06} & 积分器精准匹配理论电压 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+\subsection{盲区 1：期望带宽 $\omega_{cc}$ 能否设成无穷大？受哪四大硬件瓶颈限制？}
+\textbf{绝对不能！}实际工程受四大硬墙制约：1）\textbf{数字采样与 PWM 延时（最硬天花板）}：$10~\mathrm{kHz}$ 开关频率下数字链路至少存在 $1.5T_s = 150~\mu\mathrm{s}$ 纯延迟，吃掉相位裕度 $\Delta\phi = 1.5T_s\omega_{cc}$，带宽过高必发散啸叫，\textbf{工程黄金法则为电流环带宽取开关频率的 $\underline{1/10\sim 1/20}$；}2）\textbf{高频噪声放大}：$K_p = L\omega_{cc}$ 会把 ADC 采样噪声与 PWM 纹波成倍放大；3）\textbf{母线电压压摆率极限}：$\left|\mathrm{d}i/\mathrm{d}t\right|_{\max} = (U_{\max}-E_q)/L$；4）\textbf{参数鲁棒性下降}：高带宽对磁饱和引起的电感下降极度敏感。
+
+\subsection{盲区 2：为何实际上升时间偏慢（$1.30~\mathrm{ms}$）且带 $2\%$ 微弱超调？}
+因为零极点对消推导忽略了 $d$-$q$ 交叉耦合。$10~\mathrm{ms}$ 时 $i_q$ 阶跃把 $i_d$ 顶高至 $+1.247~\mathrm{A}$，升高的 $i_d$ 又通过 $+\omega_e L_d i_d$（最高约 $+4.4~\mathrm{V}$ 反向阻压）拖慢了 $i_q$ 上升；随后 $d$ 轴 PI 将 $i_d$ 拉回 $0$，阻压突然撤去使 $i_q$ 惯性微微冲高至 $5.099~\mathrm{A}$（约 $2\%$ 超调）。第 10 课加入前馈解耦后，该现象将彻底消失。
+
+\subsection{盲区 3：不加积分抗饱和（Anti-windup）会引发什么灾难？}
+当电压指令超过硬件上限 $\pm U_{\max}$ 被限幅截断时，若积分器无抗饱和保护，仍会持续累加正误差导致积分值飙升至数千伏；待实际电流追上甚至冲过指令时，控制器因囤积巨额“历史欠账”无法及时减压刹车，引发\textbf{剧烈过流超调、恢复迟钝甚至炸管}。工程常用\textbf{积分钳位（Clamping，本课采用）}与\textbf{反向计算法（Back-Calculation）}泄放多余积分。
+
+\subsection{盲区 4：为什么必须在 $dq$ 坐标系下设计电流环？}
+这是整个 FOC 绕一大圈做坐标变换的终极意义，三种坐标系对比见表 2：1）\textbf{内模原理（最根本）}：普通 PI 积分项仅在 $0~\mathrm{Hz}$ 直流处增益无穷大，追交流正弦波必有幅值衰减与相位滞后（破坏 $90^\circ$ 正交导致转矩暴跌），换到 $dq$ 坐标系后高速交流变 $0~\mathrm{Hz}$ 直流，普通 PI 即可实现全速域零误差；2）\textbf{磁链与转矩分家}：$d$ 轴专管励磁/弱磁，$q$ 轴专管转矩；3）\textbf{消除凸极时变电感}：IPMSM 电感仅在 $dq$ 系下为常数 $L_d, L_q$；4）\textbf{算力极省}：避免静止 $\alpha\beta$ 系下复杂的变频率 PR（比例谐振）控制器。
+
+\begin{table}[htbp]
+  \centering
+  \caption{在静止 $abc$、静止 $\alpha\beta$ 与同步旋转 $dq$ 坐标系下设计电流环的对比}
+  \zihao{5}
+  \begin{tabular}{p{2.3cm}p{2.5cm}p{3.4cm}p{2.7cm}p{3.3cm}}
+    \toprule
+    \textbf{坐标系} & \textbf{信号形态} & \textbf{普通 PI 稳态误差} & \textbf{磁链/转矩解耦} & \textbf{工程实用评价} \\
+    \midrule
+    静止 $abc$ & 三相交流 & 幅值衰减 + 相位滞后 & 耦合混杂 & 最差，不采用 \\
+    静止 $\alpha\beta$ & 两相正交交流 & 幅值衰减 + 相位滞后 & 耦合混杂 & 需复杂变频 PR \\
+    \textbf{旋转 $dq$} & \textbf{两路平稳直流} & \textbf{严格零误差} & \textbf{天然分家} & \textbf{工业界绝对主流} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{源文件与复现方法}
+保留源文件：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L09\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}PI.slx}、纯黑白矢量图 \textrm{L09\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}BW.pdf} 及本报告源码 \textrm{L09\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}PI\_\allowbreak{}Report.tex}。在 MATLAB 中依次执行 \textrm{pmsm\_\allowbreak{}params} 与 \textrm{sim('L09\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}PI')} 即可完整复现图 1 与表 1。
+
+\textbf{交付前逐页检查说明}：本报告由本机 TeX Live 2026（\textrm{xelatex}）直接编译生成，已完成逐页\textbf{屏幕预览}核对，确认中文字体宋体、西文字体 Times New Roman 小四号、原生 LaTeX 公式与角标、A4 边距、页眉页脚、三线表及纯黑白矢量图辨识度均严格符合打印规范，待纸质试印确认。
+
+\end{document}

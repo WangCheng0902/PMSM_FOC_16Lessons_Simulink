@@ -1,0 +1,178 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第14课：空间矢量脉宽调制（SVPWM，M07）仿真报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表与紧凑排布
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第14课：空间矢量脉宽调制SVPWM仿真报告}
+\end{center}
+\vspace{0.15em}
+
+\section{研究目标与 SVPWM 双重视角等价原理}
+
+\subsection{学习目标与模块复用架构}
+本课为 Level 5 开关级整机的最后一块核心拼图——\textbf{空间矢量脉宽调制器（SVPWM，M07）}。严格延续纯基础块与子系统复用规范，直接复用第 13 课已验收的 \textrm{M08\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter} 与 \textrm{Stator\_\allowbreak{}RL\_\allowbreak{}Load}，搭建 \textrm{M07\_\allowbreak{}SVPWM}，严格证明中点平移“马鞍波”法与经典六扇区 $(T_1, T_2, T_{cm})$ 法的数学等价性，并在 $175.0~\mathrm{V}$ 指令下同台对决 SPWM 验证 $+15.47\%$ 母线电压利用率优势。
+
+\subsection{几何六扇区伏秒平衡与中点平移（马鞍波）严格等价定理}
+\begin{enumerate}
+  \item \textbf{几何六扇区视角（袁雷 \textrm{Chap2/svpwm\_model}）}：如图 1（a）所示，逆变器 6 个有效矢量 $\boldsymbol{V}_1\sim\boldsymbol{V}_6$（幅值 $\frac{2}{3}U_{dc}=207.33~\mathrm{V}$）张成正六边形，其最大线性内切圆半径为 $U_{\max} = \frac{U_{dc}}{\sqrt{3}} = \underline{179.56~\mathrm{V}}$（较 SPWM 极限 $\frac{U_{dc}}{2}=155.50~\mathrm{V}$ 提升 $\underline{+15.47\%}$）。任意指令矢量 $\boldsymbol{U}_{\mathrm{ref}}$ 按伏秒平衡合成：
+  \begin{equation}
+    \boldsymbol{U}_{\mathrm{ref}} T_{\mathrm{pwm}} = \boldsymbol{V}_x T_1 + \boldsymbol{V}_y T_2 + \boldsymbol{V}_{0,7} T_0, \qquad T_0 = T_{\mathrm{pwm}} - T_1 - T_2
+  \end{equation}
+  将 $T_0$ 对半平分给 $\boldsymbol{V}_0(000)$ 与 $\boldsymbol{V}_7(111)$，构成每次仅翻转 1 个桥臂的\textbf{七段式对称发波}（如图 1（b）第 I 扇区：$000\to 100\to 110\to 111\to 110\to 100\to 000$）；
+  \item \textbf{中点平移零序注入法（纯基础块实现）}：将 $(u_\alpha^*, u_\beta^*)$ 反 Clarke 为三相指令 $(u_a^*, u_b^*, u_c^*)$ 后，叠加零序中点平移量并除以 $U_{dc}/2$ 与 $10~\mathrm{kHz}$ 对称三角载波比较：
+  \begin{equation}
+    u_{\mathrm{zs}} = -\frac{\max(u_a^*, u_b^*, u_c^*) + \min(u_a^*, u_b^*, u_c^*)}{2}, \qquad
+    m_x = \frac{u_x^* + u_{\mathrm{zs}}}{U_{dc}/2}\quad (x=a,b,c)
+  \end{equation}
+  经 MATLAB 全圆周 $0^\circ\sim 360^\circ$ 逐点检验，中点平移法与经典 6 扇区 $(X,Y,Z\to T_1,T_2\to T_{cm})$ 算法的三相占空比最大偏差仅为 $\underline{2.776\times 10^{-16}}$（\textbf{机器精度严格等价}），且仅需 \textrm{Gain}、\textrm{Sum}、\textrm{MinMax}、\textrm{Divide} 基础块即可白箱搭建！
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/L14_SVPWM_Hexagon_7Seg_BW.pdf}
+  \caption{SVPWM 几何本质：（a）空间正六边形及 SVPWM/SPWM 内切圆对比；（b）第 I 扇区七段式对称发波}
+\end{figure}
+
+\section{Simulink 纯基础块建模与 $175.0~\mathrm{V}$ 同台对决剖析}
+
+模型文件为 \textrm{L14\_\allowbreak{}SVPWM\_\allowbreak{}Modulator\_\allowbreak{}M07.slx}（求解器 \textrm{ode45}，步长 $2~\mu\mathrm{s}$，时长 $40~\mathrm{ms}$），经 \textrm{model\_check} 检验为 \textbf{status: healthy（0 错误，0 警告）}。刻意施加 $50~\mathrm{Hz}$、幅值 $\underline{175.0~\mathrm{V}}$ 的电压指令（超过 SPWM 极限 $155.50~\mathrm{V}$，仍在 SVPWM 极限 $179.56~\mathrm{V}$ 之内，理论基波电流 $44.599~\mathrm{A}$），纯黑白 3 联同台对决如图 2 所示，定量对比见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L14_SVPWM_vs_SPWM_BW.pdf}
+  \caption{第 14 课 $175.0~\mathrm{V}$ 指令下 SVPWM（L14）与 SPWM 同台对决：（a）马鞍波对比；（b）相电压；（c）电流}
+\end{figure}
+
+\subsection{图 2 逐项波形特征深度解读}
+\begin{enumerate}
+  \item \textbf{图 2（a）标志性“马鞍波”压顶护航}：SPWM 虚线峰值冲出载波边界达 $1.1254$，顶部被硬生生削平；而 SVPWM 实线因注入三角形零序分量 $u_{\mathrm{zs}}$，正弦波顶被巧妙压凹成双峰\textbf{马鞍形}，峰值稳稳收缩在 $\underline{0.9746 \le 1.0}$ 线性区内；
+  \item \textbf{图 2（b）五电平相电压与零序自抵消}：SVPWM 驱动 \textrm{M08} 输出规范的五电平对称脉冲，注入的 $u_{\mathrm{zs}}$ 全部落入中性点共模电压 $u_{No}$，在三相绕组间完全抵消；
+  \item \textbf{图 2（c）实测电流对决}：SPWM 因削顶过调制导致基波电流跌至 $42.622~\mathrm{A}$（亏欠 $-4.43\%$），THD 飙升近 $3$ 倍至 $\underline{0.83\%}$；而 SVPWM 实测基波 $\underline{44.718~\mathrm{A}}$（误差仅 $0.27\%$），THD 低至 $\underline{0.30\%}$！
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 14 课 $175.0~\mathrm{V}$ 指令下 SVPWM 与 SPWM 同台对决定量验收表（$U_{dc}=311~\mathrm{V}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{调制方案} & \textbf{调制波峰值} & \textbf{50 Hz 基波电流 / $\mathrm{A}$} & \textbf{电流 THD} & \textbf{工作状态评价} \\
+    \midrule
+    理论目标值 & $\le 1.000$ & $44.599$（$175/|Z|$） & $0\%$ & 理想线性正弦基准 \\
+    SPWM 调制 & $1.1254$（$>1$） & $42.622$（$-4.43\%$） & $0.83\%$ & 削顶过调制、失真加剧 \\
+    \textbf{SVPWM（L14）} & \underline{$0.9746$（$\le 1$）} & \underline{$44.718$（$+0.27\%$）} & \underline{$0.30\%$} & 线性区满额输出、极低谐波 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与 SVPWM 底层优势第一性原理}
+
+\subsection{课后三大核心疑问彻底解析}
+\begin{enumerate}
+  \item \textbf{为什么凹顶“马鞍波”能输出纯正弦相电流？}对三相同时叠加相同的零序分量 $u_{\mathrm{zs}}$ 后，代入第 13 课星形浮地中性点公式可得 $\bar{u}_{No} = \frac{1}{3}\sum(u_x^*+u_{\mathrm{zs}}) = 0 + u_{\mathrm{zs}} = u_{\mathrm{zs}}$，进而平均相电压 $\bar{u}_a = (u_a^*+u_{\mathrm{zs}}) - \bar{u}_{No} \equiv u_a^*$。可见 $u_{\mathrm{zs}}$ 全部由浮地中性点吸收，在电机绕组相电压中严格归零；
+  \item \textbf{七段式 SVPWM vs 五段式 DPWM（断续脉宽调制）}：七段式平分 $T_0$ 给 \textrm{000} 与 \textrm{111}，每周期切 $6$ 次；五段式将 $T_0$ 全交给 \textrm{000} 或 \textrm{111} 之一（某相在 $60^\circ$ 扇区内恒钳位不动），每周期仅切 $4$ 次，\textbf{逆变器开关损耗直降 $33\%$}，代价是高频纹波略增，故工程常采用“低速七段式静音 + 高速五段式降温”；
+  \item \textbf{超出内切圆进入六边形尖角过调制区会怎样？}此时 $T_1+T_2>T_{\mathrm{pwm}}$，合成电压被迫贴着六边形直边行进，诱发剧烈 5/7 次谐波（$d$-$q$ 轴 6 次转矩脉动）。第 15 课整机将在电流环输出端采用\textbf{圆形矢量限幅 $\sqrt{(u_d^*)^2+(u_q^*)^2}\le U_{\max}$} 严守线性内切圆。
+\end{enumerate}
+
+\clearpage
+\subsection{SVPWM 相对 SPWM 四大优势的底层第一性原理}
+\begin{table}[htbp]
+  \centering
+  \caption{SVPWM 相对 SPWM 四大优势及其第一性原理归因}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{6.6cm}}
+    \toprule
+    \textbf{优势维度} & \textbf{量化结论} & \textbf{底层“为什么”（第一性原理）} \\
+    \midrule
+    母线利用率 & 提升 \underline{$+15.47\%$}（$179.6$ vs $155.5~\mathrm{V}$） & SPWM 浪费了中性点浮地自由度；SVPWM 注入零序 $u_{\mathrm{zs}}$ 压平波顶腾出 $15.47\%$ 空间，且零序在相电压中完全抵消 \\
+    谐波与纹波 & 同频 THD 更低（$0.30\%$ vs $0.83\%$） & 七段式对称分布零矢量且格雷码单臂切换，使磁链误差矢量绕理想圆做最小振幅对称摆动 \\
+    开关损耗 & 可无缝切五段式省电 $33\%$ & 显式掌握零矢量 \textrm{000}/\textrm{111} 分配比 $\mu\in[0,1]$，SPWM 无此自由度 \\
+    数字适配 & 天生契合 DSP 与 FOC & 直接吃进反 Park 输出的 $(u_\alpha^*, u_\beta^*)$，纯加减乘除即可实时生成占空比 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{阶段结论、复现文件清单与下课预告}
+
+\begin{enumerate}
+  \item \textbf{阶段结论}：纯基础块搭建的 \textrm{M07\_\allowbreak{}SVPWM} 与经典 6 扇区算法达到 $2.776\times 10^{-16}$ 严格数学等价，直接复用第 13 课 \textrm{M08} 逆变器与定子负载，在 $175.0~\mathrm{V}$ 同台对决中以 $0.30\%$ THD 完胜削顶失真的 SPWM（$0.83\%$）；
+  \item \textbf{复现文件清单}：\textrm{pmsm\_params.m}、\textrm{L14\_SVPWM\_Modulator\_M07.slx}（\textrm{healthy}）与 \textrm{export\_L14\_figures.m}；
+  \item \textbf{下课预告（第 15 课：Level 5 终极开关级整机 FOC！）}：拔掉第 12 课的理想电压源，把第 13 课 \textrm{M08} 与第 14 课 \textrm{M07} 正式接入纯基础块双闭环 FOC，完成从直流母线 $311~\mathrm{V}$ 到三相开关脉动再到转轴输出的\textbf{全流程终极开关级系统合体}！
+\end{enumerate}
+
+\end{document}

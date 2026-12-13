@@ -1,0 +1,238 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第13课：三相电压源型逆变器（M08）建模仿真报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表与紧凑排布
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第13课：三相电压源型逆变器建模仿真报告}
+\end{center}
+\vspace{0.15em}
+
+\section{研究目标与三相电压源型逆变器（M08）原理}
+
+\subsection{学习目标与纯基础块建模规范}
+本课正式迈入第四阶段（功率驱动与调制，向 Level 5 开关级整机迈进），聚焦\textbf{三相两电平电压源型逆变器（M08）}。从本课起，严格贯彻\textbf{“零 \textrm{Fcn}、100\% 纯基础数学块 + 可复用子系统”}的工业 MBD 规范，使后续第 14$\sim$15 课的模块复用与信号流向一目了然。\textbf{适用限制}：本课主模型采用理想无损耗开关与 $10~\mathrm{kHz}$ SPWM 驱动定子 RL 静态绕组以聚焦逆变器开关机理；死区非线性在拓展实验 B 中专项复刻，SVPWM 调制将在第 14 课升级接入。
+
+\subsection{8 种开关状态、共模电压与相电压映射矩阵}
+三相两电平逆变器由直流母线 $U_{dc} = 311~\mathrm{V}$ 与 A、B、C 三组互补桥臂（共 6 颗 IGBT）组成。定义开关函数 $S_x \in \{0,\ 1\}$（$1$ 为上管通、桥臂端电压 $u_{xo}=U_{dc}$；$0$ 为下管通、$u_{xo}=0$），共 $2^3=8$ 种组合（$6$ 个有效非零矢量 + $2$ 个零矢量 \textrm{000}/\textrm{111}）。对星形（Y 接）中性点悬空浮地的对称电机，$u_a+u_b+u_c=0$，由此导出中性点相对母线负极的\textbf{共模电压 $u_{No}$} 及\textbf{相电压映射矩阵}：
+\begin{equation}
+  u_{No} = \frac{u_{ao} + u_{bo} + u_{co}}{3} = \frac{U_{dc}}{3}(S_a + S_b + S_c)
+\end{equation}
+\begin{equation}
+  \begin{bmatrix} u_a \\ u_b \\ u_c \end{bmatrix} =
+  \begin{bmatrix} u_{ao} - u_{No} \\ u_{bo} - u_{No} \\ u_{co} - u_{No} \end{bmatrix} =
+  \frac{U_{dc}}{3}\begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}
+  \begin{bmatrix} S_a \\ S_b \\ S_c \end{bmatrix}
+\end{equation}
+线电压 $u_{ab} = (S_a - S_b)U_{dc} \in \{0,\ \pm U_{dc}\}$；而尽管每相桥臂仅在 $0$ 与 $U_{dc}$ 两电平切换，因 $u_{No}$ 随开关状态在 $0,\ \frac{1}{3}U_{dc},\ \frac{2}{3}U_{dc},\ U_{dc}$ 四台阶跳变，电机每相实际看到的相电压呈现\textbf{五电平阶梯脉冲}：$0,\ \pm\frac{1}{3}U_{dc}\ (\pm 103.67~\mathrm{V}),\ \pm\frac{2}{3}U_{dc}\ (\pm 207.33~\mathrm{V})$。全部 $8$ 种开关状态对应的相电压、共模电压及 $\alpha\text{-}\beta$ 空间电压矢量汇总见表 1，这也是下一课 SVPWM 调制的物理基石。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三相两电平逆变器 8 种开关状态与相电压、共模电压、空间矢量映射真值表（$U_{dc}=311~\mathrm{V}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{ccccccccc}
+    \toprule
+    \textbf{矢量} & $(S_a,S_b,S_c)$ & $u_a$ / $\mathrm{V}$ & $u_b$ / $\mathrm{V}$ & $u_c$ / $\mathrm{V}$ & $u_{No}$ / $\mathrm{V}$ & $u_\alpha$ / $\mathrm{V}$ & $u_\beta$ / $\mathrm{V}$ & \textbf{矢量角} \\
+    \midrule
+    $\boldsymbol{V}_0$ & $(0,0,0)$ & $0$ & $0$ & $0$ & $0$ & $0$ & $0$ & 零矢量 \\
+    $\boldsymbol{V}_1$ & $(1,0,0)$ & $+207.3$ & $-103.7$ & $-103.7$ & $103.7$ & $+207.3$ & $0$ & $0^\circ$ \\
+    $\boldsymbol{V}_2$ & $(1,1,0)$ & $+103.7$ & $+103.7$ & $-207.3$ & $207.3$ & $+103.7$ & $+179.6$ & $60^\circ$ \\
+    $\boldsymbol{V}_3$ & $(0,1,0)$ & $-103.7$ & $+207.3$ & $-103.7$ & $103.7$ & $-103.7$ & $+179.6$ & $120^\circ$ \\
+    $\boldsymbol{V}_4$ & $(0,1,1)$ & $-207.3$ & $+103.7$ & $+103.7$ & $207.3$ & $-207.3$ & $0$ & $180^\circ$ \\
+    $\boldsymbol{V}_5$ & $(0,0,1)$ & $-103.7$ & $-103.7$ & $+207.3$ & $103.7$ & $-103.7$ & $-179.6$ & $240^\circ$ \\
+    $\boldsymbol{V}_6$ & $(1,0,1)$ & $+103.7$ & $-207.3$ & $+103.7$ & $207.3$ & $+103.7$ & $-179.6$ & $300^\circ$ \\
+    $\boldsymbol{V}_7$ & $(1,1,1)$ & $0$ & $0$ & $0$ & $311.0$ & $0$ & $0$ & 零矢量 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{纯基础块 Simulink 建模、傅里叶验证与波形剖析}
+
+模型文件为 \textrm{L13\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter\_\allowbreak{}M08.slx}，求解器 \textrm{ode45}，最大步长 $2~\mu\mathrm{s}$，仿真时长 $40~\mathrm{ms}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。核心模块 \textrm{M08\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter} 仅由 3 个 \textrm{Product}、1 个 \textrm{Gain(1/3)} 与 5 个 \textrm{Sum} 构成；前端以 $m=0.85$ 的 $50~\mathrm{Hz}$ 三相对称正弦波与 $10~\mathrm{kHz}$ 三角载波比较产生 SPWM，后端接入本课电机真实定子参数（$R_s = 2.875~\Omega, L_s = 8.5~\mathrm{mH}$）。纯黑白 4 联仿真波形如图 1 所示，定量验收见表 2。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.91\textwidth]{figures/L13_Inverter_Main_BW.pdf}
+  \caption{第 13 课三相逆变器（M08）$10~\mathrm{kHz}$ SPWM 输出电压、共模电压与 RL 滤波电流波形}
+\end{figure}
+
+\subsection{图 1 逐项波形特征深度解读}
+\begin{enumerate}
+  \item \textbf{图 1（a）双极性 PWM 线电压 $u_{ab}$}：严格在 $\underline{\pm 311.00~\mathrm{V}}$ 与 $0~\mathrm{V}$ 间高速切换，正半周为中间宽、两侧窄的正向脉冲群，负半周完全对称；
+  \item \textbf{图 1（b）五电平阶梯相电压 $u_a$}：清晰呈现 $0,\ \underline{\pm 103.67~\mathrm{V}},\ \underline{\pm 207.33~\mathrm{V}}$ 五个离散台阶，高密脉冲群的宏观面积包络已直观勾勒出 $50~\mathrm{Hz}$ 正弦波形态；
+  \item \textbf{图 1（c）高频共模电压 $u_{No}$（24$\sim$26 ms 放大）}：在 $0,\ 103.67,\ 207.33,\ 311.00~\mathrm{V}$ 四个电平间以 $10~\mathrm{kHz}$ 高频跳变——高 $\mathrm{d}v/\mathrm{d}t$ 共模电压经定转子寄生电容耦合会产生\textbf{轴电压与轴承电蚀电流}，是工业变频器加装共模电感与接地碳刷的物理根源；
+  \item \textbf{图 1（d）定子 RL 绕组自然滤波电流 $i_{abc}$}：电机定子电感 $L_s = 8.5~\mathrm{mH}$ 对 $10~\mathrm{kHz}$ 开关分量呈现高达 $534~\Omega$ 的感抗（约为 $50~\mathrm{Hz}$ 基波阻抗 $3.924~\Omega$ 的 $136$ 倍），从而天然将 $\pm 207~\mathrm{V}$ 脉冲滤成极其光滑的三相 $50~\mathrm{Hz}$ 正弦波！
+\end{enumerate}
+
+\subsection{PWM 波形的傅里叶正交投影验证方法}
+验证 PWM 电流精度不能看瞬时毛刺峰值，而应按\textbf{基波等效与谐波剥离}两步验收：（1）理论基波相电压 $U_1 = m U_{dc}/2 = 0.85 \times 155.5 = 132.175~\mathrm{V}$，定子 $50~\mathrm{Hz}$ 阻抗 $|Z| = \sqrt{R_s^2 + (2\pi f_1 L_s)^2} = 3.9239~\Omega$，故理论基波电流 $I_{1,\mathrm{th}} = U_1/|Z| = \underline{33.685~\mathrm{A}}$；（2）截取稳态完整单周期 $t\in[20,\ 40]~\mathrm{ms}$（$T_1=0.02~\mathrm{s}$），作傅里叶正交投影：
+\begin{equation}
+  a_1 = \frac{2}{T_1}\int_{0.02}^{0.04} i_a(t)\cos(\omega_1 t)\,\mathrm{d}t, \qquad
+  b_1 = \frac{2}{T_1}\int_{0.02}^{0.04} i_a(t)\sin(\omega_1 t)\,\mathrm{d}t
+\end{equation}
+实测基波幅值 $I_{1,\mathrm{sim}} = \sqrt{a_1^2 + b_1^2} = \underline{33.683~\mathrm{A}}$（相对误差仅 $\underline{0.01\%}$！）；从总电流中扣除纯基波即剥离出 $10~\mathrm{kHz}$ 开关纹波（峰峰值 $\underline{0.475~\mathrm{A}}$），算得电流总谐波畸变率 $\mathrm{THD} = \mathrm{RMS}(i_{\mathrm{ripple}})/\mathrm{RMS}(i_{\mathrm{fund}}) = \underline{0.36\%}$。
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 13 课三相逆变器（M08）$10~\mathrm{kHz}$ SPWM 仿真定量验收表（$m=0.85$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{验收物理量} & \textbf{理论计算值} & \textbf{Simulink 实测值} & \textbf{误差 / 特征评价} \\
+    \midrule
+    线电压 $u_{ab}$ 电平范围 / $\mathrm{V}$ & $\pm 311.00$（$0,\pm U_{dc}$） & \underline{$\pm 311.00$} & 精确匹配直流母线电压 \\
+    相电压 $u_a$ 电平范围 / $\mathrm{V}$ & $\pm 207.33$（5 电平） & \underline{$\pm 207.33$} & $0,\pm\frac{1}{3}U_{dc},\pm\frac{2}{3}U_{dc}$ \\
+    共模电压 $u_{No}$ 范围 / $\mathrm{V}$ & $0\sim 311.00$（4 电平） & \underline{$0.00\sim 311.00$} & 浮地中性点 10 kHz 跳变 \\
+    $50~\mathrm{Hz}$ 基波电流幅值 / $\mathrm{A}$ & $33.685$ & \underline{$33.683$} & 误差仅 \underline{$0.01\%$}（极高精度） \\
+    $10~\mathrm{kHz}$ 开关纹波与 THD & $< 1\%$ & \underline{$0.475~\mathrm{A}$（$0.36\%$）} & 电感低通滤波效果优异 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{开关频率权衡与硬件死区畸变拓展实验}
+
+为定量揭示开关频率选型与硬件死区时间的真实影响，本课编写并运行了拓展仿真脚本 \textrm{L13\_\allowbreak{}extra\_\allowbreak{}inverter\_\allowbreak{}experiments.m}（步长 $\Delta t = 0.5~\mu\mathrm{s}$），纯黑白 2 联对比波形如图 2 所示，定量汇总见表 3。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L13_Extra_Inverter_BW.pdf}
+  \caption{第 13 课拓展实验：（a）开关频率 2 kHz vs 10 kHz 纹波对比；（b）低速下 3 $\mu$s 死区过零平顶畸变}
+\end{figure}
+
+\subsection{实验 A：开关频率对电流纹波与开关损耗的权衡（图 2a）}
+图 2（a）将 $f_{\mathrm{sw}} = 2~\mathrm{kHz}$ 与 $10~\mathrm{kHz}$ 直接叠加对照：在 $2~\mathrm{kHz}$ 下，电感滤波能力弱，电流叠加了肉眼可见的粗大锯齿（峰峰值高达 $\underline{2.260~\mathrm{A}}$，THD $\underline{1.81\%}$），且 $2~\mathrm{kHz}$ 落入人耳最敏感频段会引发刺耳啸叫；提至 $10~\mathrm{kHz}$ 后纹波骤降近 $5$ 倍至 $\underline{0.490~\mathrm{A}}$（THD $\underline{0.37\%}$）；若继续拉高至 $25~\mathrm{kHz}$ 虽能降至 $0.365~\mathrm{A}$（THD $0.24\%$）且超出人耳听觉上限，但 IGBT 开关损耗 $P_{\mathrm{sw}}\propto f_{\mathrm{sw}}$ 将暴涨 $2.5$ 倍。故工业硅基 IGBT 多折中在 $8\sim 16~\mathrm{kHz}$，而 SiC MOSFET 才适合 $20\sim 50~\mathrm{kHz}$。
+
+\subsection{实验 B：$3~\mu\mathrm{s}$ 硬件死区时间物理复刻与过零平顶畸变（图 2b）}
+实验 B 以 $\Delta t = 0.5~\mu\mathrm{s}$ 严格 1:1 复刻真实桥臂硬件换流：将上下管驱动信号的\textbf{开通上升沿均延迟 $T_d = 3~\mu\mathrm{s}$（6 步）}、关断立即执行，使换流瞬间上下管全关断；死区期间由续流二极管按电流方向决定桥臂电位——$i_x>0$ 时下管二极管续流钳位至 $u_{xo}=0$，$i_x\le 0$ 时上管二极管续流钳位至 $u_{xo}=U_{dc}$，等效叠加与电流反向的干扰压降 $\Delta u = -\operatorname{sign}(i_x)\frac{T_d}{T_{\mathrm{pwm}}}U_{dc} = \pm 9.33~\mathrm{V}$。在低速低压工况（$m=0.12$，指令电压仅 $18.66~\mathrm{V}$）下，图 2（b）呈现剧烈恶化：基波电流由 $4.641~\mathrm{A}$ 暴跌至 $\underline{1.791~\mathrm{A}}$（\textbf{缩水 $\underline{61.4\%}$}），THD 由 $0.94\%$ 飙升 $12$ 倍至 $\underline{11.53\%}$，且在每次过零处出现经典的\textbf{“零电流平顶钳位台阶”}并诱发 5/7 次谐波（$d$-$q$ 轴表现为 6 次低速转矩脉动）。工程中须采用\textbf{死区补偿}（按 $\operatorname{sign}(i_x)$ 提前补偿占空比 $\pm T_d/T_{\mathrm{pwm}}$）加以消除。
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 13 课开关频率权衡与硬件死区畸变拓展实验定量汇总}
+  \zihao{5}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{分组} & \textbf{测试条件} & \textbf{基波 / 纹波} & \textbf{THD} & \textbf{工程评价} \\
+    \midrule
+    实验 A & $f_{\mathrm{sw}} = 2~\mathrm{kHz}$（$m=0.85$） & 纹波 $2.260~\mathrm{A}$ & $1.81\%$ & 锯齿粗大、刺耳啸叫 \\
+    (开关频率) & \textbf{$f_{\mathrm{sw}} = 10~\mathrm{kHz}$（折中点）} & \underline{纹波 $0.490~\mathrm{A}$} & \underline{$0.37\%$} & 波形平滑、损耗适中 \\
+     & $f_{\mathrm{sw}} = 25~\mathrm{kHz}$（静音区） & 纹波 $0.365~\mathrm{A}$ & $0.24\%$ & 静音但 IGBT 损耗 $2.5\times$ \\
+    \midrule
+    实验 B & 无死区理想（$m=0.12$） & 基波 $4.641~\mathrm{A}$ & $0.94\%$ & 光滑对称正弦 \\
+    (3 $\mu$s 死区) & \textbf{$T_d = 3~\mu\mathrm{s}$ 硬件死区} & \underline{基波 $1.791~\mathrm{A}$（$-61.4\%$）} & \underline{$11.53\%$} & 过零平顶，须死区补偿 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+\subsection{SPWM 与 SVPWM 核心对比及母线利用率机理}
+\begin{enumerate}
+  \item \textbf{为何 SPWM 电流 THD 已低至 $0.36\%$，下课仍必须学习 SVPWM？}核心差异在于\textbf{直流母线电压利用率}。SPWM 纯正弦调制波受限于载波幅值 $\pm 1$，线性区最大相电压幅值仅为 $U_{\mathrm{ph,max}}^{\mathrm{SPWM}} = U_{dc}/2 = \underline{155.50~\mathrm{V}}$；而 SVPWM 合成空间正六边形内切圆（等效注入在星形浮地电机中互相抵消的零序三次谐波以削平波顶），最大线性相电压跃升至 $U_{\mathrm{ph,max}}^{\mathrm{SVPWM}} = U_{dc}/\sqrt{3} = \underline{179.56~\mathrm{V}}$，\textbf{母线利用率凭空提高 $\underline{15.47\%}$}（$\frac{2}{\sqrt{3}}\approx 1.1547$），直接换来基速与输出功率同步提升 $15.47\%$（详见表 4）；
+  \item \textbf{为何从本课起全面转向“纯基础块 + 子系统复用”替代 \textrm{Fcn}？}相比 \textrm{Fcn} 表达式块，纯基础数学块不仅直观展现前后课程的模块传承与物理信号流，更是工业 MBD 自动代码生成（Embedded Coder）与自定义库复用的标准规范。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{SPWM 与 SVPWM 调制策略核心工程对比（$U_{dc}=311~\mathrm{V}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}p{5.5cm}}
+    \toprule
+    \textbf{对比维度} & \textbf{SPWM（正弦脉宽调制）} & \textbf{SVPWM（空间矢量脉宽调制）} \\
+    \midrule
+    最大线性相电压 & $U_{dc}/2 = 155.50~\mathrm{V}$（线电压 $269.3~\mathrm{V}$） & $U_{dc}/\sqrt{3} = 179.56~\mathrm{V}$（线电压 $311.0~\mathrm{V}$） \\
+    母线利用率 & 基准 $100\%$（$0.866\,U_{dc}$ 线电压） & 提升 \underline{$+15.47\%$}（满额 $1.00\,U_{dc}$ 线电压） \\
+    谐波与开关损耗 & 谐波略高，无零矢量分配自由度 & 七段式对称发波，同等频率下谐波与损耗更低 \\
+    数字实现适配度 & 依赖三相正弦查表或反 Clarke & 直接接收 FOC 输出的 $u_\alpha^*, u_\beta^*$，天生契合 DSP \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{工程现场死区补偿与共模电磁干扰抑制}
+针对实验 B 暴露的死区畸变与图 1（c）的高频共模电压，工业驱动器通常采用两项成熟对策：（1）\textbf{软件死区时间补偿}：实时检测三相电流极性 $\operatorname{sign}(i_x)$，在占空比指令中叠加补偿量 $\Delta D_x = +\operatorname{sign}(i_x)\frac{T_d}{T_{\mathrm{pwm}}}$（过零附近采用线性过渡区防符号抖动），把死区偷走的电压精确补回；（2）\textbf{共模 EMI 抑制}：在逆变器输出端串联三相共模扼流圈（铁氧体磁环）并对电机转轴加装接地碳刷，阻断高频 $u_{No}$ 经寄生电容击穿轴承油膜。
+
+\clearpage
+\section{阶段结论、复现文件清单与下课预告}
+
+\begin{enumerate}
+  \item \textbf{阶段结论}：纯基础块搭建的 \textrm{M08\_\allowbreak{}ThreePhase\_\allowbreak{}Inverter} 精确复现了 $\pm 311~\mathrm{V}$ 线电压、五电平阶梯相电压与四电平共模电压，定子电感滤波后基波误差仅 $0.01\%$、THD 仅 $0.36\%$；拓展实验量化验证了 $10~\mathrm{kHz}$ 工程折中点及低速下 $3~\mu\mathrm{s}$ 死区造成的严重过零平顶畸变；
+  \item \textbf{复现文件清单}：\textrm{pmsm\_params.m}、\textrm{L13\_ThreePhase\_Inverter\_M08.slx}（\textrm{healthy}）、\\ \textrm{L13\_extra\_inverter\_experiments.m} 与 \textrm{export\_L13\_figures.m}；
+  \item \textbf{下课预告（第 14 课）}：搭建\textbf{空间矢量脉宽调制（SVPWM，M07）}纯基础块模型，对标袁雷 \textrm{Chap2/svpwm\_model}，推导扇区判断、基本矢量作用时间 $T_1, T_2$ 与七段式对称发波，并现场同台对比 SPWM 过调制削顶与 SVPWM $+15.47\%$ 破壁威力！
+\end{enumerate}
+
+\end{document}

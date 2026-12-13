@@ -1,0 +1,115 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=8mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{ulem}
+
+% 全局纯黑白设置
+\setCJKmainfont{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第1课：PMSM矢量控制系统架构报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 标题层级设置
+\titleformat{\section}{\centering\zihao{3}\heiti}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\raggedright\zihao{4}\heiti}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\raggedright\zihao{-4}\heiti}{\thesubsubsection}{0.5em}{}
+
+\captionsetup{font={small}, labelfont={bf}, labelsep=quad}
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第1课：永磁同步电机结构原理与系统总体架构报告}
+\end{center}
+\vspace{0.5em}
+
+\section{研究目标与建模边界}
+
+\subsection{学习与建模目标}
+本课为永磁同步电机（PMSM）矢量控制（FOC）递进建模学习的第 1 课，目标包括：
+\begin{enumerate}
+  \item 明确表贴式永磁同步电机（SPMSM）的定转子结构、同步运行机理及 $i_d^* = 0$ 矢量控制的物理本质；
+  \item 完成控制系统顶层输入输出定义及“四大子系统—八个功能模块（M01--M08）”架构分解；
+  \item 在 MATLAB/Simulink 中建立顶层架构框架模型及统一标准电机参数脚本，为后续第 2--16 课逐层替换与联调奠定基础。
+\end{enumerate}
+
+\subsection{第一阶段建模假设与适用限制}
+本阶段仅面向理想转速闭环矢量控制原理学习，\textbf{暂不考虑铁心磁饱和、铁损、温度引起参数漂移、逆变器死区效应及机械弹性谐振}。电机类型限定为表贴式（$L_d = L_q$），位置反馈暂取理想电角度 $\theta_e$，直流母线电压 $U_{\mathrm{dc}}$ 视为恒定。
+
+\section{物理机理与系统架构分解}
+
+\subsection{同步运行与矢量控制物理本质}
+定子三相对称绕组通入对称交流电后在气隙中产生旋转磁场，转子永磁体磁场被定子旋转磁场牵引并同步旋转，稳态电角速度与机械角速度满足：
+\begin{equation}
+  \omega_e = p_n \omega_m
+\end{equation}
+其中 $p_n$ 为极对数，$\omega_m$ 为机械角速度（$\mathrm{rad/s}$），$\omega_e$ 为电角速度（$\mathrm{rad/s}$）。
+
+建立随转子永磁体 N 极同步旋转的 $dq$ 坐标系（$d$ 轴沿转子磁链方向，$q$ 轴超前 $d$ 轴 $90^\circ$）。对于表贴式电机（$L_d = L_q$），当控制 $i_d^* = 0$ 使定子合成电流矢量始终垂直于转子磁场时，电磁转矩退化为与 $q$ 轴电流成正比的线性关系：
+\begin{equation}
+  T_e = \frac{3}{2} p_n \psi_f i_q = K_t i_q
+\end{equation}
+\textbf{物理结论：$i_d^* = 0$ 矢量控制的本质是利用实时转子电角度 $\theta_e$，使定子合成磁场始终与转子永磁体保持 $90^\circ$ 正交发力，从而以最小定子电流获得最大电磁转矩。}
+
+\subsection{四大子系统顶层架构与接口说明}
+控制系统按物理机理与职责分解为控制器（M03/M05/M06）、功率驱动（M07/M08）、被控对象（M01/M02）和测量反馈（M04）四大子系统，其信号流向如图 1 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L01_Architecture_BW.pdf}
+  \caption{永磁同步电机矢量控制系统四大子系统总体架构图}
+\end{figure}
+
+针对工程接口中的两个关键设计依据说明如下：
+\begin{enumerate}
+  \item \textbf{控制器输出为 $\alpha\beta$ 坐标系电压指令（$u_\alpha^*, u_\beta^*$）}：电流环 PI 在旋转 $dq$ 坐标系输出 $u_d^*, u_q^*$，经反 Park 变换回到静止 $\alpha\beta$ 坐标系后，可直接作为 SVPWM 调制器的天然二维矢量输入，无需再做反 Clarke 变换。
+  \item \textbf{标准 FOC 测量系统不测电机三相端电压}：逆变器输出为高频 PWM 脉冲方波，直接加装三相高压电压传感器成本高且滤波引入相位滞后；实际工程仅测相电流、转子位置/转速及 1 路直流母线电压 $U_{\mathrm{dc}}$，由控制器参考电压与 $U_{\mathrm{dc}}$ 重构平均相电压。
+\end{enumerate}
+
+\section{统一标准参数与模型验收}
+
+\subsection{标准教学电机参数}
+为便于后续各课与袁雷《现代永磁同步电机控制原理及MATLAB仿真》随书模型直接对标，本项目的统一参数脚本 \texttt{pmsm\_params.m} 采用表 1 所列文献标准参数（表贴式 SPMSM）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{表贴式永磁同步电机统一建模参数（数据来源：袁雷教材标准参数）}
+  \begin{tabular}{llccc}
+    \toprule
+    参数名称 & 符号 & 数值 & 单位 & 参数类别 \\
+    \midrule
+    极对数 & $p_n$ & \uline{4} & -- & 文献值 \\
+    定子相电阻 & $R_s$ & \uline{2.875} & $\Omega$ & 文献值 \\
+    $d$/$q$ 轴电感 & $L_d = L_q$ & \uline{8.5} & $\mathrm{mH}$ & 文献值 \\
+    永磁体磁链 & $\psi_f$ & \uline{0.175} & $\mathrm{Wb}$ & 文献值 \\
+    等效转动惯量 & $J$ & \uline{0.001} & $\mathrm{kg\cdot m^2}$ & 文献值 \\
+    黏性摩擦系数 & $B$ & \uline{0.008} & $\mathrm{N\cdot m\cdot s/rad}$ & 文献值 \\
+    直流母线电压 & $U_{\mathrm{dc}}$ & \uline{311} & $\mathrm{V}$ & 设计值 \\
+    派生转矩常数 & $K_t$ & \uline{1.05} & $\mathrm{N\cdot m/A}$ & 计算值 \\
+    机械时间常数 & $\tau_m = J/B$ & \uline{0.125} & $\mathrm{s}$ & 计算值 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Simulink 架构模型验收与复现方法}
+顶层架构模型 \texttt{L01\_PMSM\_System\_Architecture.slx} 已在 Simulink 中完成搭建，四个子系统内部暂以标准占位端口连接。经 \texttt{model\_check} 对全模型执行未连接端口检查、悬空信号线检查及语法检查，\textbf{验收结果为通过（\texttt{status: healthy}，0 错误，0 警告）}。
+
+\textbf{源文件与复现方法}：工作目录 \texttt{pmsm\_foc\_learning} 下保留 \texttt{pmsm\_params.m}、\texttt{L01\_PMSM\_System\_Architecture.slx} 及本报告 \texttt{.tex} 源码。在 MATLAB 中先运行 \texttt{pmsm\_params} 加载工作区变量，再执行 \texttt{open\_system('L01\_PMSM\_System\_Architecture')} 即可复现顶层架构。
+
+\end{document}

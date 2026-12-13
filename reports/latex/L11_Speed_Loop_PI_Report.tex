@@ -1,0 +1,243 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第11课：转速环PI控制、参数整定与抗饱和仿真报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表与紧凑排布
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.14}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第11课：转速环PI控制及参数整定仿真报告}
+\end{center}
+\vspace{0.15em}
+
+\section{研究目标与转速环 PI 详细参数推导}
+
+\subsection{学习目标与建模边界}
+经过第 10 课前馈解耦，电流内环（M05）已退化为时间常数仅 $\tau_{cc} = 1.00~\mathrm{ms}$ 的标准一阶惯性环节。相对于机械时间常数 $\tau_m = J/B = 125~\mathrm{ms}$ 的转轴，电流内环等效为一台响应极快的\textbf{受控转矩发生器}（$T_e = K_t i_q$）。本课搭建矢量控制外环——\textbf{转速环 PI 控制器（M06）}，系统推导转速环 PI 整定公式，引入\textbf{反计算抗积分饱和（Back-Calculation Anti-Windup）}，并通过大惯量、IP 控制器、频带冲突三组拓展实验及袁雷教材源码对比吃透外环工程设计要点。\textbf{适用限制}：本课将电流内环等效为理想一阶环节 $\frac{1000}{s+1000}$ 以聚焦外环机理，完整双闭环拼装将在第 12 课完成。
+
+\subsection{带宽法 + 对称中频宽（典 II 型）详细推导}
+转速环被控对象由等效电流内环与机械转轴串联构成：
+\begin{equation}
+  G_{\mathrm{curr}}(s) = \frac{1}{\tau_{cc} s + 1}, \qquad
+  G_m(s) = \frac{\omega_m(s)}{i_q(s)} = \frac{K_t}{Js + B} \approx \frac{K_t}{Js}
+\end{equation}
+由于黏性摩擦 $B = 0.008~\mathrm{N\cdot m\cdot s/rad}$ 极小，机械轴近似纯积分环节，串入并联型转速 PI 控制器 $G_{\mathrm{PI}}(s) = K_{p\omega} + \frac{K_{i\omega}}{s} = \frac{K_{p\omega}(\tau_n s + 1)}{\tau_n s}$（$\tau_n = K_{p\omega}/K_{i\omega}$）后，开环传递函数含两个积分环节（\textbf{典型 II 型系统}）：
+\begin{equation}
+  G_{\mathrm{open}}(s) = \frac{K_{p\omega} K_t}{J \tau_n} \cdot \frac{\tau_n s + 1}{s^2 (\tau_{cc} s + 1)}
+\end{equation}
+为保证内外环充分解耦不互相激振，取转速环截止频率 $\omega_{cs} = \frac{1}{5}\omega_{cc} = \underline{200~\mathrm{rad/s}}$，中频宽比 $h = 5$，按 3 步完成参数推导：
+\begin{enumerate}
+  \item \textbf{幅值穿越条件求 $K_{p\omega}$}：在中频段（$\frac{1}{\tau_n} \ll \omega_{cs} \ll \frac{1}{\tau_{cc}}$），$|G_{\mathrm{open}}(j\omega_{cs})| \approx \frac{K_{p\omega} K_t}{J \omega_{cs}} = 1$，代入 $J = 0.001~\mathrm{kg\cdot m^2}$、$K_t = 1.05~\mathrm{N\cdot m/A}$ 解得：
+  \begin{equation}
+    K_{p\omega} = \frac{J\,\omega_{cs}}{K_t} = \frac{0.001 \times 200}{1.05} \approx \underline{0.1905~\mathrm{A/(rad/s)}}
+  \end{equation}
+  \item \textbf{对称中频宽求 $K_{i\omega}$}：将 PI 零点频率 $\omega_{pi} = \frac{1}{\tau_n}$ 置于 $\omega_{cs}$ 下方 $h=5$ 倍处（$\omega_{pi} = 40~\mathrm{rad/s}$），使 $\omega_{cs} = \sqrt{40 \times 1000} = 200~\mathrm{rad/s}$ 恰好位于零点与电流环极点的\textbf{几何中心（对称最优最大相位裕度点）}：
+  \begin{equation}
+    K_{i\omega} = K_{p\omega}\cdot\frac{\omega_{cs}}{h} = \frac{J\,\omega_{cs}^2}{h\,K_t} = \frac{0.001 \times 200^2}{5 \times 1.05} \approx \underline{7.619~\mathrm{A/(rad/s\cdot s)}}
+  \end{equation}
+  \item \textbf{相位裕度校验与抗饱和}：在 $\omega_{cs} = 200~\mathrm{rad/s}$ 处，$\gamma = 90^\circ - \arctan(0.2) - \arctan(0.2) = \underline{67.4^\circ}$，裕度充裕。在 $\pm I_{\max} = \pm 15~\mathrm{A}$ 限幅外引入\textbf{反计算抗饱和}：将饱和差 $(i_{q,\mathrm{sat}}^* - i_{q,\mathrm{raw}}^*)$ 乘以 $K_b = K_{i\omega}/K_{p\omega} = \underline{40~\mathrm{s}^{-1}}$ 反馈回积分器入口，未饱和零干预，饱和即时退饱和。
+\end{enumerate}
+
+\section{Simulink 白箱建模与主实验逐段波形分析}
+
+本课白箱模型为 \textrm{L11\_\allowbreak{}Speed\_\allowbreak{}Loop\_\allowbreak{}PI.slx}，求解器 \textrm{ode45}，最大步长 $1\times 10^{-4}~\mathrm{s}$，仿真时长 $0.35~\mathrm{s}$。经 \textrm{model\_check} 检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。测试工况：$t = 10~\mathrm{ms}$ 空载阶跃启动至 $1000~\mathrm{r/min}$；$t = 120~\mathrm{ms}$ 突加额定负载 $T_L = 2.0~\mathrm{N\cdot m}$；$t = 250~\mathrm{ms}$ 带载阶跃降速至 $500~\mathrm{r/min}$。纯黑白 3 联矢量波形如图 1 所示，定量验收见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L11_Speed_PI_Main_BW.pdf}
+  \caption{第 11 课转速环 PI（M06）在限流启动、突加额定负载与带载降速全工况下的仿真波形}
+\end{figure}
+
+\subsection{图 1 逐段波形特征深度解读}
+\begin{enumerate}
+  \item \textbf{阶段 1：限流恒转矩冲刺与抗饱和启动段（$10\sim 120~\mathrm{ms}$，$0\to 1000~\mathrm{r/min}$）}：阶跃瞬间转速误差 $104.72~\mathrm{rad/s}$，比例需求 $19.95~\mathrm{A} > 15~\mathrm{A}$，图 1（b）中 $i_q^*$ 迅速被钳位在 $\underline{+15~\mathrm{A}}$ 持续 $\underline{3.24~\mathrm{ms}}$，图 1（c）输出峰值转矩 $15.75~\mathrm{N\cdot m}$ 匀加速冲刺；图 1（a）中开启反计算抗饱和（$K_b=40$）时 $90\%$ 上升时间仅 $\underline{8.64~\mathrm{ms}}$，峰值 $\underline{1102.87~\mathrm{r/min}}$（超调 $\underline{10.29\%}$），而关闭抗饱和（$K_b=0$）时峰值抬高至 $1117.38~\mathrm{r/min}$（超调 $11.74\%$）；
+  \item \textbf{阶段 2：突加额定负载抗扰恢复段（$120\sim 250~\mathrm{ms}$，$T_L = 0\to 2.0~\mathrm{N\cdot m}$）}：图 1（a）在 $120~\mathrm{ms}$ 负载砸下瞬间产生 $\underline{75.36~\mathrm{r/min}}$ 的最大跌落（最低 $924.64~\mathrm{r/min}$）；随后 PI 积分器拉高 $i_q^*$ 与 $T_e$，将转速精准拉回 $\underline{999.76~\mathrm{r/min}}$（趋近零静差），稳态 $i_q = \underline{2.7036~\mathrm{A}}$、$T_e = \underline{2.8388~\mathrm{N\cdot m}}$，严格匹配理论值 $T_L + B\omega_m = 2.8378~\mathrm{N\cdot m}$；
+  \item \textbf{阶段 3：带载主动制动降速段（$250\sim 350~\mathrm{ms}$，$1000\to 500~\mathrm{r/min}$）}：$250~\mathrm{ms}$ 降速瞬间图 1（b）（c）的 $i_q^*$ 与 $T_e$ 迅速反转成负值，施加反向电磁制动转矩帮转轴急刹车；转速轻微下冲至 $\underline{448.18~\mathrm{r/min}}$ 后平稳稳在 $\underline{498.82~\mathrm{r/min}}$，稳态 $i_q = 2.3084~\mathrm{A}$、$T_e = 2.4240~\mathrm{N\cdot m}$（理论 $2.4189~\mathrm{N\cdot m}$）。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 11 课转速环 PI 主实验定量验收表（$K_{p\omega}=0.1905, K_{i\omega}=7.619$，窗口：$0\sim 350~\mathrm{ms}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{工况阶段与指标} & \textbf{理论 / 基准} & \textbf{Simulink 实测值} & \textbf{机理与评价} \\
+    \midrule
+    启动 $90\%$ 上升时间 / $\mathrm{ms}$ & 约 $8\sim 10$ & \underline{$8.64$}（限流 $3.24~\mathrm{ms}$） & $+15~\mathrm{A}$ 恒最大转矩冲刺 \\
+    启动超调（抗饱和开 / 关） & 约 $10\%$ & \underline{$10.29\%$} / $11.74\%$ & 反计算退饱和压低超调 \\
+    突加 $2~\mathrm{N\cdot m}$ 跌落 / $\mathrm{r/min}$ & $76.27$ & \underline{$75.36$}（最低 $924.64$） & 积分接管，零静差恢复 \\
+    带载 $1000~\mathrm{r/min}$ $T_e$ / $\mathrm{N\cdot m}$ & $2.8378$ & \underline{$2.8388$}（$i_q=2.704~\mathrm{A}$） & 平衡 $2.0$ 与摩擦 $0.838$ \\
+    带载 $500~\mathrm{r/min}$ $T_e$ / $\mathrm{N\cdot m}$ & $2.4189$ & \underline{$2.4240$}（$i_q=2.308~\mathrm{A}$） & 负转矩制动后平稳收敛 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{转速环三大拓展对比实验分析}
+
+为了直观揭示转速环三大核心工程问题，本课编写并运行了拓展仿真脚本 \textrm{L11\_\allowbreak{}extra\_\allowbreak{}speed\_\allowbreak{}experiments.m}，纯黑白 3 联矢量对比图如图 2 所示，定量结果汇总见表 2。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L11_Extra_Speed_BW.pdf}
+  \caption{第 11 课三大拓展实验：（a）$5J$ 大惯量抗饱和对比；（b）PI vs IP 零超调对比；（c）内外环频带冲突}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{实验 A（$5$ 倍大惯量 $5J$ 抗饱和灾难验证）}：将惯量增至 $5J = 0.005~\mathrm{kg\cdot m^2}$ 并保持同等 $\omega_{cs}=200~\mathrm{rad/s}$，$+15~\mathrm{A}$ 限流时间大幅拉长。图 2（a）显示，关闭抗饱和（$K_b=0$）时积分器持续累积巨额“历史欠账”，转速失控飞冲至 $\underline{1503.97~\mathrm{r/min}}$（超调高达 $\underline{50.40\%}$）；开启反计算抗饱和（$K_b=40$）后峰值被牢牢压回 $\underline{1085.76~\mathrm{r/min}}$（超调仅 $\underline{8.58\%}$），直接削减 $41.8$ 个百分点超调！
+  \item \textbf{实验 B（PI vs IP 控制器——消除启动超调的杀手锏）}：传统 PI 因前向通道存在比例零点 $(K_{p\omega}s + K_{i\omega})$，阶跃启动必然带 $10.29\%$ 超调；改型 \textbf{IP 控制器}将比例项移至负反馈支路（$i_q^* = \int K_{i\omega}(\omega_m^* - \omega_m)\mathrm{d}t - K_{p\omega}\omega_m$），在保持闭环极点与抗负载能力完全不变的前提下消除了前向零点。图 2（b）实测显示，IP 控制器 $150~\mathrm{ms}$ 突加 $2~\mathrm{N\cdot m}$ 跌落（$77.08~\mathrm{r/min}$）与 PI（$76.07~\mathrm{r/min}$）几乎一致，但启动峰值降至 $\underline{998.73~\mathrm{r/min}}$，实现\textbf{严格 $\underline{0.00\%}$ 超调}；
+  \item \textbf{实验 C（内外环频带冲突验证，$\omega_{cc}=1000~\mathrm{rad/s}$）}：图 2（c）将 $\omega_{cs}$ 强行推高至 $800~\mathrm{rad/s}$ 逼近电流环，电流内环 $1~\mathrm{ms}$ 惯性在 $800~\mathrm{rad/s}$ 处引入近 $40^\circ$ 额外相角滞后，相位裕度崩塌，转速冲至 $1148.25~\mathrm{r/min}$ 并爆发\textbf{剧烈高频振荡}，印证了串级控制 $\omega_{cs} \le \frac{1}{5}\omega_{cc}$ 的铁律。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 11 课三大拓展对比实验定量结果汇总}
+  \zihao{5}
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{分组} & \textbf{对比方案} & \textbf{启动峰值 / $\mathrm{r/min}$} & \textbf{超调量} & \textbf{突加负载跌落 / 稳定性} \\
+    \midrule
+    实验 A & 无抗饱和（$K_b = 0$） & $1503.97$ & $50.40\%$ & 严重飞冲（饱和失控） \\
+    ($5J$ 惯量) & \textbf{反计算抗饱和（$K_b = 40$）} & \underline{$1085.76$} & \underline{$8.58\%$} & 平稳收口（削减 $41.8\%$） \\
+    \midrule
+    实验 B & 传统 PI 控制器 & $1102.87$ & $10.29\%$ & 跌落 $76.07~\mathrm{r/min}$ \\
+    (PI vs IP) & \textbf{改型 IP 控制器} & \underline{$998.73$} & \underline{$0.00\%$} & 跌落 $77.08~\mathrm{r/min}$（同等抗扰） \\
+    \midrule
+    实验 C & 合理分离（$\omega_{cs}=200$） & $1102.87$ & $10.29\%$ & 平滑收敛（$\gamma=67.4^\circ$） \\
+    (频带冲突) & 频带冲突（$\omega_{cs}=800$） & $1148.25$ & $14.83\%$ & 剧烈高频振荡（裕度崩塌） \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+\subsection{与袁雷教材（\textrm{Speed\_PI.slx} / \textrm{PMSM\_PI\_decomposition.slx}）源码级对比}
+直接解析袁雷教材第 3 章随书模型 \textrm{Chap3/PMSM\_\allowbreak{}PI/Speed\_\allowbreak{}PI.slx} 及整机模型 \textrm{PMSM\_\allowbreak{}PI\_\allowbreak{}decomposition.slx} 中的 \textrm{Speed} 子系统，其核心特色是引入了\textbf{有源阻尼（Active Damping）}支路 $-B_a \omega_m$（实测参数：$K_{p\omega}=0.14$、$K_{i\omega}=7.0$、$B_a=0.013$、限幅 $\pm 30~\mathrm{A}$）。其推导机理为：令 $i_q^* = i_{q,\mathrm{PI}} - B_a \omega_m$，将机械方程改写为 $J\dot{\omega}_m + (B + K_t B_a)\omega_m = K_t i_{q,\mathrm{PI}}$，先通过 $B_a = (\alpha_d J - B)/K_t$ 人为把机械极点推至强阻尼位置 $\alpha_d$，再用零极点对消法求得 $K_{p\omega} = \beta J / K_t$、$K_{i\omega} = \alpha_d K_{p\omega}$，本质上是一种混合型 PI/IP 架构。两者工程差异见表 3。
+
+\begin{table}[htbp]
+  \centering
+  \caption{袁雷教材转速环模型与本课白箱模型（\textrm{L11\_Speed\_Loop\_PI.slx}）核心对比}
+  \zihao{5}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{5.5cm}}
+    \toprule
+    \textbf{比较维度} & \textbf{袁雷教材（\textrm{Speed\_PI} / \textrm{PMSM\_PI}）} & \textbf{本课白箱模型（\textrm{L11\_Speed\_Loop\_PI}）} \\
+    \midrule
+    整定流派 & 有源阻尼 $B_a$ + 零极点对消（$B_a=0.013, K_p=0.14, K_i=7.0$） & 带宽法 + 对称中频宽 $h=5$（$K_p=0.1905, K_i=7.619$）+ 拓展 IP 对比 \\
+    抗饱和设计 & 离散积分器 \textrm{LimitOutput=off}（未做抗饱和），限幅放宽至 $\pm 30~\mathrm{A}$ & 显式反计算抗饱和（$K_b=40$），严格贴合 $\pm 15~\mathrm{A}$ 保护限幅 \\
+    教学粒度 & 一步到位黑箱整机（含 SVPWM 与 SimPowerSystems 电机） & 逐层白箱拆解，独立吃透转速环后再于第 12 课拼装双闭环 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{转速环其他经典工程整定方法全景}
+除带宽-对称中频宽法与有源阻尼法外，工程中另有 5 种主流整定方法（见表 4）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{工业与教材常用转速环其他 5 种整定方法全景对比}
+  \zihao{5}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{5.3cm}}
+    \toprule
+    \textbf{整定方法} & \textbf{核心公式 / 机理} & \textbf{特点与适用场景} \\
+    \midrule
+    二阶极点配置法 & $K_{p\omega}=\frac{2\zeta\omega_n J - B}{K_t},\ K_{i\omega}=\frac{\omega_n^2 J}{K_t}$ & 物理直观，直接指定阻尼比 $\zeta$（$0.707\sim 1$） \\
+    经典典 II 型公式 & 合并 $T_{\Sigma n}=\tau_{cc}+1.5T_s+T_f$，$K_{p\omega}=\frac{J(h+1)}{2h K_t T_{\Sigma n}}$ & 显式计入采样与滤波延迟，国内电拖教材权威标准 \\
+    惯量辨识自整定 & 在线辨识变负载惯量 $\hat{J}$ 并实时更新 $K_{p\omega}(\hat{J}), K_{i\omega}(\hat{J})$ & 商用伺服标配，适应机械臂、卷绕机变惯量工况 \\
+    非 PI 先进控制 & 滑模控制（SMC，袁雷 \textrm{Chap3}）或自抗扰（ADRC） & 抗负载突变与参数摄动极强，但 SMC 有抖振风险 \\
+    现场盲调试凑法 & 先置 $K_i=0$ 调 $K_p$ 至微振退回 $60\%$，再增 $K_i$ & 无模型黑箱电机现场万能兜底方案 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{工业伺服两大进阶补充问题：负载观测器前馈与测速低通滤波}
+\begin{enumerate}
+  \item \textbf{如何进一步砍掉突加负载的 $75~\mathrm{r/min}$ 跌落？}纯 PI/IP 对未知负载均为“事后反馈”；高端伺服常引入\textbf{负载转矩观测器（DOB/ESO）}实时估算 $\hat{T}_L$ 并叠加前馈电流 $i_{q,\mathrm{ff}} = \hat{T}_L/K_t$，可将突加负载转速跌落再削减 $70\%\sim 85\%$；
+  \item \textbf{为何实际测速必须加低通滤波，却又不能滤太重？}编码器量化噪声经 $K_{p\omega}$ 放大后会诱发高频转矩啸叫，因此必须加低通滤波；但滤波时间常数 $\tau_f$ 过大会消耗相位裕度、迫使降低 $\omega_{cs}$，构成伺服调试中经典的\textbf{“高刚性（高带宽）vs 低噪声（静音）”权衡}。
+\end{enumerate}
+
+\section{阶段结论、复现文件清单与下课预告}
+
+\subsection{核心结论与源码复现清单}
+\begin{enumerate}
+  \item 按 $\omega_{cs}=200~\mathrm{rad/s}$、$h=5$ 整定的转速环 PI（$K_{p\omega}=0.1905, K_{i\omega}=7.619$）具备 $67.4^\circ$ 充裕相位裕度，在 $+15~\mathrm{A}$ 限流启动、$2.0~\mathrm{N\cdot m}$ 突加负载及主动制动降速全工况下均实现快速响应与零静差恢复；
+  \item 拓展实验证实：大惯量下必须配合反计算抗饱和防止飞冲（超调 $50.4\%\to 8.6\%$）；IP 控制器可在不牺牲抗扰能力下实现启动零超调；外环带宽严禁逼近内环（须满足 $\omega_{cs}\le\frac{1}{5}\omega_{cc}$）；
+  \item \textbf{复现文件}：\textrm{pmsm\_\allowbreak{}params.m}、\textrm{L11\_\allowbreak{}Speed\_\allowbreak{}Loop\_\allowbreak{}PI.slx}（\textrm{healthy}）、\textrm{L11\_\allowbreak{}extra\_\allowbreak{}speed\_\allowbreak{}experiments.m}、\textrm{export\_\allowbreak{}L11\_\allowbreak{}figures.m}。在 MATLAB 依次运行上述脚本即可完整复现本文所有数据与矢量曲线。
+\end{enumerate}
+
+\subsection{下课预告（第 12 课：Level 4 里程碑）}
+至此，电流内环（M05 前馈解耦）与转速外环（M06 抗饱和 PI）均已独立验收通过！下一课（\textbf{第 12 课：理想电压源下的完整双闭环矢量控制 FOC，Level 4 里程碑}）将把 M06 + M05 + 坐标变换 + 完整三相白箱电机模型（M01+M02）全部首尾相连，完成真正意义上的\textbf{全状态双闭环 FOC 首次联合运行}！
+
+\end{document}

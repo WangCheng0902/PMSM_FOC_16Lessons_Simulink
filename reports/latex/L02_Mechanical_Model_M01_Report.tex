@@ -1,0 +1,116 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=8mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{ulem}
+
+\setCJKmainfont{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第2课：旋转机械动力学模型（M01）报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\titleformat{\section}{\centering\zihao{3}\heiti}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\raggedright\zihao{4}\heiti}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\raggedright\zihao{-4}\heiti}{\thesubsubsection}{0.5em}{}
+
+\captionsetup{font={small}, labelfont={bf}, labelsep=quad}
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第2课：旋转机械动力学与负载模型（M01）仿真报告}
+\end{center}
+\vspace{0.5em}
+
+\section{建模目标与数学模型}
+
+\subsection{研究目标与建模边界}
+本课对应五级递进建模中的 \textbf{Level 1（理想转矩驱动模型）}，目标是脱离电机内部电磁过程，独立建立转子机械运动与负载子系统（M01）的白箱 Simulink 模型，验证电磁转矩 $T_e$、负载转矩 $T_L$、转动惯量 $J$ 与黏性摩擦系数 $B$ 对转速动态及稳态特性的影响。
+
+\textbf{适用限制}：模型假设转子与负载刚性连接，仅计入线性黏性摩擦 $B\omega_m$，未计入库仑静摩擦、齿槽转矩脉动及轴系弹性扭振。
+
+\subsection{控制方程与解析特征}
+依据刚体定轴转动牛顿第二定律，旋转机械运动微分方程为：
+\begin{equation}
+  J\frac{\mathrm{d}\omega_m}{\mathrm{d}t} = T_e - T_L - B\omega_m
+\end{equation}
+整理为适合 Simulink 积分器白箱搭建的形式，并同步导出转速（$\mathrm{r/min}$）及电气角量：
+\begin{equation}
+  \omega_m = \int \frac{T_e - T_L - B\omega_m}{J}\,\mathrm{d}t, \qquad \theta_m = \int \omega_m\,\mathrm{d}t
+\end{equation}
+\begin{equation}
+  n = \frac{30}{\pi}\omega_m, \qquad \omega_e = p_n\omega_m, \qquad \theta_e = p_n\theta_m
+\end{equation}
+
+在恒定净转矩作用下，该子系统为典型\textbf{一阶惯性环节}，其理论解析特征为：
+\begin{itemize}
+  \item 机械时间常数：$\tau_m = J/B = \uline{0.125~\mathrm{s}}$（启动后经 $1\tau_m$ 转速达到稳态值的 $63.2\%$）；
+  \item 稳态机械角速度：$\omega_{m,\infty} = (T_e - T_L)/B$，稳态转速 $n_\infty = \frac{30}{\pi}\omega_{m,\infty}$。
+\end{itemize}
+
+\section{仿真配置与测试工况}
+
+模型文件为 \texttt{L02\_Mechanical\_Model\_M01.slx}，子系统 \texttt{M01\_Mechanical\_Model} 全部由基础模块（\texttt{Sum}、\texttt{Gain}、\texttt{Integrator}）搭成，参数取自 \texttt{pmsm\_params.m}（$J = 0.001~\mathrm{kg\cdot m^2}$，$B = 0.008~\mathrm{N\cdot m\cdot s/rad}$，$p_n = 4$）。
+
+\textbf{求解器与统计窗口}：采用变步长求解器 \texttt{ode45}，最大步长 $1\times 10^{-3}~\mathrm{s}$，仿真统计窗口为 $t \in [0,\ 1.20]~\mathrm{s}$。测试工况分两阶段：
+\begin{enumerate}
+  \item \textbf{空载启动阶段（$t = 0.05~\mathrm{s}$）}：电磁转矩 $T_e$ 由 $0$ 阶跃至 \uline{2.0~$\mathrm{N\cdot m}$}，$T_L = 0$；
+  \item \textbf{突加负载阶段（$t = 0.60~\mathrm{s}$）}：$T_e$ 维持 $2.0~\mathrm{N\cdot m}$ 不变，负载转矩 $T_L$ 阶跃至 \uline{1.0~$\mathrm{N\cdot m}$}。
+\end{enumerate}
+
+\section{仿真结果分析与验证}
+
+\subsection{时域响应波形}
+经 \texttt{model\_check} 检查模型无未连接端口及悬空线（\texttt{status: healthy}）。全工况仿真曲线如图 1 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/L02_M01_Response_BW.pdf}
+  \caption{M01 机械运动模型空载启动与突加负载时域仿真波形}
+\end{figure}
+
+\subsection{理论解析值与仿真值定量对标}
+选取启动后 $1\tau_m$ 时刻（$t = 0.175~\mathrm{s}$）、空载末段（$t = 0.59~\mathrm{s}$）及带载末段（$t = 1.20~\mathrm{s}$）进行定量验收，结果见表 1。
+
+\begin{table}[htbp]
+  \centering
+  \caption{M01 机械运动模型仿真值与理论解析值对比（统计窗口：$0\sim 1.20~\mathrm{s}$）}
+  \begin{tabular}{llccc}
+    \toprule
+    检验时刻与工况 & 观测物理量 & 理论解析值 & Simulink 仿真值 & 相对/绝对偏差说明 \\
+    \midrule
+    $t = 0.175~\mathrm{s}$（$1\tau_m$） & $\omega_m$ / ($\mathrm{rad/s}$) & \uline{158.03} & \uline{158.03} & $0.00\%$（精确吻合） \\
+    $t = 0.590~\mathrm{s}$（空载 $4.3\tau_m$） & $\omega_m$ / ($\mathrm{rad/s}$) & 250.00（稳态） & 246.68 & 达稳态 $98.7\%$ \\
+    $t = 0.590~\mathrm{s}$（空载 $4.3\tau_m$） & $n$ / ($\mathrm{r/min}$) & 2387.3（稳态） & 2355.6 & 达稳态 $98.7\%$ \\
+    $t = 1.200~\mathrm{s}$（带载 $4.8\tau_m$） & $\omega_m$ / ($\mathrm{rad/s}$) & 125.00（稳态） & 126.00 & 趋近带载稳态 \\
+    $t = 1.200~\mathrm{s}$（带载 $4.8\tau_m$） & $n$ / ($\mathrm{r/min}$) & 1193.7（稳态） & 1203.2 & 转速跌落约 $50\%$ \\
+    $t = 1.200~\mathrm{s}$（带载末段） & $\omega_e$ / ($\mathrm{rad/s}$) & 504.01 & 504.01 & 严格满足 $p_n\omega_m$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{关键物理结论与控制启示}
+\begin{enumerate}
+  \item \textbf{启动无超调且先陡后缓}：启动瞬间摩擦转矩为零，加速度达到最大值 $T_e/J = \uline{2000~\mathrm{rad/s^2}}$；随着转速升高，黏性摩擦 $B\omega_m$ 增大使加速度单调衰减，体现典型一阶惯性特征，无超调。
+  \item \textbf{开环抗扰能力差（关键风险）}：\textbf{在无转速闭环控制时，$t = 0.60~\mathrm{s}$ 突加 $1.0~\mathrm{N\cdot m}$ 负载导致转速永久跌落约 $50\%$（由约 $2387~\mathrm{r/min}$ 降至 $1194~\mathrm{r/min}$）}。这直接说明了后续第 11 课引入转速闭环 PI 控制器以自动补偿负载扰动的必要性。
+  \item \textbf{转角与转速的积分关系}：累计机械转角 $\theta_m$ 在 $0.60~\mathrm{s}$ 时达到 \uline{106.6~$\mathrm{rad}$}（约 $17.0$ 圈），$1.20~\mathrm{s}$ 时达到 \uline{196.7~$\mathrm{rad}$}（约 $31.3$ 圈），带载后直线斜率随转速减半而明显变缓。
+\end{enumerate}
+
+\section{源文件与复现方法}
+保留源文件：\texttt{pmsm\_params.m}、\texttt{L02\_Mechanical\_Model\_M01.slx}、矢量图 \texttt{L02\_M01\_Response\_BW.pdf} 及本报告 \texttt{.tex} 源码。复现步骤：在 MATLAB 中依次执行 \texttt{pmsm\_params} 与 \texttt{sim('L02\_Mechanical\_Model\_M01')}，即可完全复现表 1 数据与图 1 波形。
+
+\end{document}

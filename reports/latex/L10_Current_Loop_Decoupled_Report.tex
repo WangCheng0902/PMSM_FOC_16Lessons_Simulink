@@ -1,0 +1,243 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=25mm, bottom=24mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 中文字体宋体(含粗体支持)，西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+
+% 标题层级 (严格对标黑白打印规范)
+\ctexset{
+  section = {
+    format = \centering\zihao{3}\heiti,
+    aftername = \hspace{0.8em},
+    beforeskip = 8pt,
+    afterskip = 3.5pt
+  },
+  subsection = {
+    format = \raggedright\zihao{4}\heiti,
+    aftername = \hspace{0.6em},
+    beforeskip = 5.5pt,
+    afterskip = 2.5pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    aftername = \hspace{0.5em},
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉与页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{5}\songti 第10课：电流环前馈解耦控制仿真报告}
+\fancyhead[R]{\zihao{5}\songti 2026 年 12 月 13 日}
+\fancyfoot[C]{\zihao{5}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% 纯 LaTeX 三线表
+\newcommand{\toprule}{\noalign{\hrule height 1.2pt}\noalign{\vskip 2pt}}
+\newcommand{\midrule}{\noalign{\vskip 2pt}\noalign{\hrule height 0.6pt}\noalign{\vskip 2pt}}
+\newcommand{\bottomrule}{\noalign{\vskip 2pt}\noalign{\hrule height 1.2pt}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{2pt}
+\let\oldenumerate\enumerate
+\renewcommand{\enumerate}{\oldenumerate\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}}
+
+% 图表题格式
+\makeatletter
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{{\zihao{5}\heiti #1\quad #2}}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\zihao{5}\heiti #1\quad #2\par}
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+\makeatother
+
+\begin{document}
+
+\begin{center}
+  {\zihao{2}\heiti 第10课：电流环前馈解耦控制仿真报告}
+\end{center}
+\vspace{0.2em}
+
+\section{研究目标与前馈解耦控制原理}
+
+\subsection{学习目标与建模边界}
+第 9 课的纯 PI 电流环实验揭示了经典反馈控制的根本短板：由于 $d$-$q$ 轴间存在与转速 $\omega_e$ 成正比的交叉耦合电动势与永磁反电动势，纯 PI 只能在误差发生后靠积分器“事后救火”，导致启动瞬间产生 $-4.765~\mathrm{A}$ 的剧烈反向电流冲击，且 $i_q$ 阶跃时向 $d$ 轴注入 $+1.247~\mathrm{A}$ 的串扰。本课在原有电流环 PI 控制器基础上引入\textbf{电压前馈解耦补偿（Feedforward Decoupling）}，旨在将强耦合的双输入双输出（MIMO）电机电磁模型彻底还原为两条相互独立的标准一阶惯性通道，并通过参数失配与高速工况两组拓展实验验证其工程鲁棒性。\textbf{适用限制}：本课仍基于连续时间理想电压源与恒速假设，暂未引入转速外环、离散采样延迟及 SVPWM 开关谐波（将在后续第 11$\sim$15 课逐步闭环）。
+
+\subsection{交叉耦合机理与前馈补偿律推导}
+回顾第 6 课建立的 $d$-$q$ 旋转坐标系定子电压方程：
+\begin{equation}
+  \begin{cases}
+    u_d = R_s i_d + L_d \dfrac{\mathrm{d}i_d}{\mathrm{d}t} \underbrace{- \omega_e L_q i_q}_{\text{交叉耦合扰动项 } e_{d,\mathrm{coup}}} \\[8pt]
+    u_q = R_s i_q + L_q \dfrac{\mathrm{d}i_q}{\mathrm{d}t} \underbrace{+ \omega_e (L_d i_d + \psi_f)}_{\text{耦合与反电势扰动项 } e_{q,\mathrm{coup}}}
+  \end{cases}
+\end{equation}
+可见，$u_d$ 与 $u_q$ 并非仅驱动各自的 $R_s$-$L$ 支路，还必须克服随转速 $\omega_e$ 与正交轴电流实时变化的反电势项。前馈解耦的核心思想是\textbf{“先知先觉、提前抵消”}：在 $d$-$q$ 轴 PI 控制器输出 $u_{d,\mathrm{PI}}$、$u_{q,\mathrm{PI}}$ 之后、电压限幅（$\pm U_{\max}$）之前，直接叠加与耦合项大小相等、符号相反的前馈补偿电压：
+\begin{equation}
+  \begin{cases}
+    u_d^* = \operatorname{sat}_{\pm U_{\max}}\!\Big( u_{d,\mathrm{PI}} + u_{d,\mathrm{ff}} \Big), \qquad u_{d,\mathrm{ff}} = -\omega_e L_q i_q \\[6pt]
+    u_q^* = \operatorname{sat}_{\pm U_{\max}}\!\Big( u_{q,\mathrm{PI}} + u_{q,\mathrm{ff}} \Big), \qquad u_{q,\mathrm{ff}} = +\omega_e (L_d i_d + \psi_f)
+  \end{cases}
+\end{equation}
+在未触及电压饱和且标称参数匹配时，将式（2）代入式（1），交叉耦合项与永磁反电动势在代数上精确抵消：
+\begin{equation}
+  u_{d,\mathrm{PI}} = R_s i_d + L_d \frac{\mathrm{d}i_d}{\mathrm{d}t}, \qquad
+  u_{q,\mathrm{PI}} = R_s i_q + L_q \frac{\mathrm{d}i_q}{\mathrm{d}t}
+\end{equation}
+配合第 9 课带宽法整定的 PI 参数（$\omega_{cc} = \underline{1000~\mathrm{rad/s}}$，$K_{p,d} = K_{p,q} = \underline{8.5~\mathrm{V/A}}$，$K_{i,d} = K_{i,q} = \underline{2875~\mathrm{V/(A\cdot s)}}$），$d$ 轴与 $q$ 轴闭环传递函数严格退化为彼此无任何串扰的一阶低通环节 $G_{\mathrm{cl}}(s) = \omega_{cc}/(s + \omega_{cc})$，理论 $63.2\%$ 上升时间严格等于 $\tau_{cc} = 1/\omega_{cc} = \underline{1.00~\mathrm{ms}}$，且理论超调量为 $\underline{0.00\%}$。
+
+\section{Simulink 建模与主实验逐段波形分析}
+
+\subsection{模型架构与前馈子系统封装设计}
+本课白箱模型文件为 \textrm{L10\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}Decoupled.slx}，求解器 \textrm{ode45}，最大步长 $5\times 10^{-5}~\mathrm{s}$，仿真窗口 $t \in [0,\ 60]~\mathrm{ms}$。经 \textrm{model\_check} 静态与仿真检查，\textbf{模型结构健康（status: healthy，0 错误，0 警告）}。与第 9 课不同的是，控制器子系统升级为 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled}，在其内部新增了转速 $\omega_e$、反馈电流 $i_d, i_q$ 到前馈运算支路的连线：先分别计算 $u_{d,\mathrm{ff}} = -\omega_e L_q i_q$ 与 $u_{q,\mathrm{ff}} = \omega_e (L_d i_d + \psi_f)$，再与两轴 PI 输出叠加，最后统一经过 $\pm U_{\max}$（$U_{\max} = 179.56~\mathrm{V}$）限幅环节输出至电机模型 \textrm{M02\_\allowbreak{}PMSM\_\allowbreak{}EM\_\allowbreak{}Model}。
+
+\subsection{主实验对比仿真与逐段波形深度解读}
+测试工况与第 9 课保持完全一致以便公平对照：恒定转速 $n = 1000~\mathrm{r/min}$（$\omega_e = 418.88~\mathrm{rad/s}$，$E_q = 73.304~\mathrm{V}$），直轴指令 $i_d^* \equiv 0~\mathrm{A}$，交轴指令 $i_q^*$ 在 $t = 10~\mathrm{ms}$ 由 $0\to 5.0~\mathrm{A}$ 阶跃、$t = 35~\mathrm{ms}$ 由 $5.0\to 2.0~\mathrm{A}$ 回落。将第 10 课（PI + 前馈解耦）与第 9 课（纯 PI）的 Simulink 仿真波形叠加绘制为纯黑白 3 联矢量图（图 1），定量验收对比见表 1。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/L10_Decoupled_vs_PI_BW.pdf}
+  \caption{第 10 课前馈解耦电流环（L10）与第 9 课纯 PI 电流环（L09）在 $1000~\mathrm{r/min}$ 下的仿真对比}
+\end{figure}
+
+结合图 1 的 3 组子图，按时间轴分 3 个阶段剖析前馈解耦带来的本质跃升：
+\begin{enumerate}
+  \item \textbf{阶段 1：初始零指令抗反电势段（$0\sim 10~\mathrm{ms}$）}：在 $t = 0~\mathrm{ms}$ 时刻，尽管 $i_q^* = 0$，但电机已在 $1000~\mathrm{r/min}$ 下旋转，存在 $73.304~\mathrm{V}$ 的永磁反电势。图 1（c）中纯 PI 的 $u_q^*$ 从 $0~\mathrm{V}$ 缓慢爬升，导致图 1（a）中 $i_q$ 被瞬间倒灌至 $\underline{-4.765~\mathrm{A}}$；而 L10 前馈支路在 $t = 0^+$ 瞬间即直接输出 $u_{q,\mathrm{ff}} = \omega_e \psi_f = \underline{73.304~\mathrm{V}}$ 精准顶住反电势，使 $i_q$ 全程纹丝不动（峰值 $\underline{0.0000~\mathrm{A}}$），实现 $100\%$ 冲击消除；
+  \item \textbf{阶段 2：大电流阶跃与彻底解耦段（$10\sim 35~\mathrm{ms}$）}：$t = 10~\mathrm{ms}$ 时 $i_q^*$ 突升至 $5.0~\mathrm{A}$。图 1（a）中 L10 实线呈现完美的指数上升曲线，$63.2\%$ 上升时间由纯 PI 的 $1.30~\mathrm{ms}$ 精准缩短至理论值 $\underline{1.00~\mathrm{ms}}$，峰值严格锁定 $\underline{5.0000~\mathrm{A}}$（超调量由 $1.99\%$ 降至 $\underline{0.00\%}$）。更关键的是图 1（b）：当 $i_q$ 剧烈攀升时，L10 的 $d$ 轴前馈 $-\omega_e L_q i_q$ 同步产生负向补偿电压（见图 1（c）中带菱形标记的 $u_d^*$ 曲线迅速下探至 $-17.80~\mathrm{V}$），将纯 PI 下高达 $\underline{+1.247~\mathrm{A}}$ 的 $i_d$ 交叉耦合尖峰彻底抹平至 $\underline{0.0000~\mathrm{A}}$；
+  \item \textbf{阶段 3：阶跃回落与稳态分工段（$35\sim 60~\mathrm{ms}$）}：$t = 35~\mathrm{ms}$ 指令回落至 $2.0~\mathrm{A}$，L10 的 $i_q$ 再次以 $1.00~\mathrm{ms}$ 时间常数无下冲平滑收敛至 $\underline{2.0000~\mathrm{A}}$，$i_d$ 全程保持零值。末段稳态时，图 1（c）显示 L10 与 L09 的总输出电压完全重合（$u_d^* = \underline{-7.121~\mathrm{V}}$，$u_q^* = \underline{79.054~\mathrm{V}}$），但二者内部负担截然不同：L10 中 $u_{q,\mathrm{ff}}$ 承担了 $73.304~\mathrm{V}$ 的反电势大头，$q$ 轴 PI 仅需输出 $R_s i_q = 5.750~\mathrm{V}$ 克服铜耗电阻压降，而 $d$ 轴 PI 输出始终为 $0~\mathrm{V}$。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 10 课前馈解耦与第 9 课纯 PI 电流环定量性能对比（$1000~\mathrm{r/min}$，窗口：$0\sim 60~\mathrm{ms}$）}
+  \zihao{5}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{性能评价指标} & \textbf{纯 PI（L09）} & \textbf{PI+前馈（L10）} & \textbf{理论目标 / 改善效果} \\
+    \midrule
+    $0\sim 10~\mathrm{ms}$ 初始 $i_q$ 跌落 / $\mathrm{A}$ & $-4.765$ & \underline{$0.0000$} & $0$（冲击消除 $100\%$） \\
+    $10~\mathrm{ms}$ 阶跃 $63.2\%$ 上升时间 / $\mathrm{ms}$ & $1.30$ & \underline{$1.00$} & $1.00$（还原一阶惯性） \\
+    $10~\mathrm{ms}$ 阶跃 $i_q$ 峰值（超调） & $5.099~\mathrm{A}$（$1.99\%$） & \underline{$5.0000~\mathrm{A}$（$0.00\%$）} & $5.00~\mathrm{A}$（零超调） \\
+    $10~\mathrm{ms}$ 阶跃 $i_d$ 最大串扰 / $\mathrm{A}$ & $+1.247$ & \underline{$0.0000$} & $0$（完全正交解耦） \\
+    末段稳态指令电压 $u_d^*$ / $\mathrm{V}$ & $-7.109$ & \underline{$-7.121$} & $-7.121$（$-\omega_e L_q i_q$） \\
+    末段稳态指令电压 $u_q^*$ / $\mathrm{V}$ & $79.061$ & \underline{$79.054$} & $79.054$（$R_s i_q + \omega_e \psi_f$） \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{前馈解耦拓展对比实验分析}
+
+为了验证前馈解耦在真实工程非理想条件下的表现，本课额外设计并运行了脚本 \textrm{L10\_\allowbreak{}extra\_\allowbreak{}ff\_\allowbreak{}experiments.m}，开展\textbf{参数失配鲁棒性（实验 A）}与\textbf{高速耦合放大（实验 B）}两组专项对比实验，纯黑白 2×2 矢量波形如图 2 所示，定量汇总见表 2。
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=0.84\textwidth]{figures/L10_Extra_FF_BW.pdf}
+  \caption{第 10 课拓展实验对比：（a）（b）$1000~\mathrm{r/min}$ 参数失配鲁棒性；（c）（d）$2000~\mathrm{r/min}$ 高速工况解耦对比}
+\end{figure}
+
+\subsection{实验 A：参数严重失配下的前馈鲁棒性（$n = 1000~\mathrm{r/min}$）}
+实际电机在重载磁路饱和与高温运行时，真实电感与永磁磁链会明显下降。实验 A 刻意设定极端失配：真实电机参数缩水为 $L_{d,\mathrm{real}} = L_{q,\mathrm{real}} = 0.75\,L_{\mathrm{nom}}$（电感偏小 $25\%$）、$\psi_{f,\mathrm{real}} = 0.90\,\psi_{f,\mathrm{nom}}$（磁链偏小 $10\%$），而控制器前馈支路依然死板地使用标称参数。观察图 2（a）与图 2（b）：
+\begin{enumerate}
+  \item \textbf{轻微正向过补与快速自愈}：在 $0\sim 10~\mathrm{ms}$，因标称 $\psi_f$ 比真实值大 $10\%$，前馈略微“多补”了 $7.33~\mathrm{V}$，使图 2（a）中失配前馈曲线出现仅 $\underline{+0.514~\mathrm{A}}$ 的微小正凸起（远小于纯 PI 的 $-4.765~\mathrm{A}$ 负冲），随后被 $q$ 轴 PI 迅速拉回零点；
+  \item \textbf{$d$ 轴串扰大幅衰减近 5 倍}：在 $10~\mathrm{ms}$ 阶跃瞬间，由于标称 $L_q$ 偏大 $25\%$，前馈略微过度拉低 $u_d^*$，导致图 2（b）中 $i_d$ 出现幅值仅 $\underline{-0.254~\mathrm{A}}$ 的反向小坑（与纯 PI 的 $+1.247~\mathrm{A}$ 相比，扰动幅值暴降约 $80\%$）；
+  \item \textbf{稳态依然严格零静差}：末段稳态时，失配前馈的 $i_q$ 依然精确稳定在 $\underline{2.0000~\mathrm{A}}$。这充分证明前馈无需参数 $100\%$ 精准——前馈负责“粗调”扛走 $75\%\sim 90\%$ 的主扰动，PI 积分器负责“细调”消除全部残余失配误差。
+\end{enumerate}
+
+\subsection{实验 B：高速工况下的耦合放大与前馈威力（$n = 2000~\mathrm{r/min}$）}
+将转速翻倍至 $2000~\mathrm{r/min}$（$\omega_e = 837.76~\mathrm{rad/s}$），此时永磁反电势飙升至 $E_q = \underline{146.61~\mathrm{V}}$，已非常逼近逆变器线性相电压极限 $U_{\max} = 179.56~\mathrm{V}$。观察图 2（c）与图 2（d）：
+\begin{enumerate}
+  \item \textbf{纯 PI 在高速区彻底失耦}：随着 $\omega_e$ 翻倍，扰动项同比放大，图 2（c）中纯 PI 在 $0\sim 10~\mathrm{ms}$ 的反向冲击骤然恶化至 $\underline{-8.590~\mathrm{A}}$（接近额定峰值电流的一半）；图 2（d）中 $10~\mathrm{ms}$ 阶跃时的 $i_d$ 串扰尖峰飙升至 $\underline{+2.695~\mathrm{A}}$，严重破坏 $i_d = 0$ 磁场定向；
+  \item \textbf{前馈解耦的转速不变性}：在同样 $2000~\mathrm{r/min}$ 高速下，只要母线电压尚未触顶饱和，前馈解耦的初始跌落与 $i_d$ 串扰依然全部保持 $\underline{0.0000~\mathrm{A}}$，其动态曲线与 $1000~\mathrm{r/min}$ 时完全重合，彰显了高速电机控制中前馈解耦不可替代的核心地位。
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \caption{第 10 课两大拓展实验定量结果汇总（统计窗口：$0\sim 60~\mathrm{ms}$）}
+  \zihao{5}
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{实验分组} & \textbf{控制策略与参数状态} & \textbf{初始 $i_q$ 扰动 / $\mathrm{A}$} & \textbf{阶跃 $i_d$ 峰值 / $\mathrm{A}$} & \textbf{末段稳态 $i_q$ / $\mathrm{A}$} \\
+    \midrule
+    实验 A & 纯 PI（标称参数） & $-4.765$ & $+1.247$ & $2.0000$ \\
+    ($1000~\mathrm{r/min}$) & \textbf{失配前馈（$0.75L, 0.90\psi_f$）} & \underline{$+0.514$} & \underline{$-0.254$} & \underline{$2.0000$} \\
+     & 精确前馈（标称参数） & $0.0000$ & $0.0000$ & $2.0000$ \\
+    \midrule
+    实验 B & 纯 PI（无前馈，高速失耦） & $-8.590$ & $+2.695$ & $2.0000$ \\
+    ($2000~\mathrm{r/min}$) & \textbf{PI + 前馈解耦} & \underline{$0.0000$} & \underline{$0.0000$} & \underline{$2.0000$} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{互动答疑与知识盲区强化}
+
+针对本课学习与仿真过程中提出的建模疑惑与三大工程关键问题，结合机理与实测结果作系统梳理，作为后续工程调参的直接参考。
+
+\subsection{为什么 Simulink 顶层框图看起来与第 9 课几乎一致？}
+在模块化架构（MBD）设计中，第 9 课的 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI} 与第 10 课的 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled} 均履行相同的顶层接口契约（输入电流指令、反馈电流与转速，输出指令电压 $u_d^*, u_q^*$），因此顶层信号连线保持高度整洁一致；真正的前馈解耦运算全部封装在子系统内部，双击进入 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled} 即可看到 $-\omega_e L_q i_q$ 与 $+\omega_e (L_d i_d + \psi_f)$ 两条前馈支路。\textbf{关键建模规范}：前馈电压必须在\textbf{电压总限幅（$\pm U_{\max}$）之前}与 PI 输出相加，而不能绕过限幅直接叠加在外部，否则在高速大转矩下总合成电压极易突破直流母线所能提供的物理上限，引发严重的过调制畸变。
+
+\subsection{工程问题 1：参数失配时前馈会引入稳态误差吗？}
+\textbf{不会。} 设真实耦合扰动为 $e_{\mathrm{real}}$，标称前馈补偿为 $e_{\mathrm{ff}}$，则作用于被控对象的残余扰动为 $\Delta e = e_{\mathrm{real}} - e_{\mathrm{ff}}$。由于前馈本身是开环代数支路，不改变闭环特征方程，也不会破坏 PI 控制器的积分作用；只要闭环稳定，PI 积分器就会自动吸收残余偏差 $\Delta e$，稳态误差严格为零。同时如实验 A 所验证，只要电感/磁链辨识误差在 $\pm 30\%$ 以内，前馈仍能将瞬态串扰压低数倍；若参数严重高估超过 $200\%$（反向过补超过原扰动），才会适得其反。
+
+\subsection{工程问题 2：高速电压饱和时前馈与 PI 抗饱和如何协同？}
+在高速或弱磁临界区，仅永磁反电势 $\omega_e \psi_f$ 就可能占据 $80\%$ 以上的母线电压裕量。若此时仅对 PI 自身输出做限幅，而未考虑“PI + 前馈”总合成电压 $\sqrt{(u_d^*)^2 + (u_q^*)^2}$ 是否超过圆形电压极限 $U_{\max}$，PI 积分器就会继续盲目累加，导致退出饱和时产生剧烈的电流超调与滞后。工程标准做法有两点：（1）采用\textbf{总合成电压反计算（Back-Calculation）或条件积分钳位}，一旦合成电压触及圆限幅，立即冻结或反向泄放 PI 积分器；（2）在进入深度高速区时，配合\textbf{弱磁控制}主动注入负直轴电流 $i_d < 0$，利用 $\omega_e L_d i_d < 0$ 抵消部分 $\omega_e \psi_f$，从而重新腾出 $q$ 轴动态电压裕量。
+
+\subsection{工程问题 3：前馈支路应用实测电流还是指令电流？}
+实际工程中存在两种主流接法，各有权衡（见表 3）：
+\begin{table}[htbp]
+  \centering
+  \caption{前馈解耦采用实测电流与指令电流的工程对比}
+  \zihao{5}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.2cm}}
+    \toprule
+    \textbf{比较维度} & \textbf{反馈电流前馈（用实测 $i_d, i_q$）} & \textbf{指令电流前馈（用指令 $i_d^*, i_q^*$）} \\
+    \midrule
+    解耦物理精度 & 与真实电机耦合项完全同相，瞬态抵消最精确（本课采用） & 阶跃瞬间 $i_q^*$ 突变快于真实 $i_q$，会短暂产生微小超前尖峰 \\
+    抗噪声与稳定性 & 若 ADC 采样噪声大或存在 1.5 拍数字延迟，高频噪声会经 $\omega_e L$ 放大注入电压 & 指令信号无采样噪声、无延迟，在极高速低载波比工况下鲁棒性更佳 \\
+    工程推荐策略 & 配合低通滤波或高载波比（$f_{\mathrm{sw}} \ge 10~\mathrm{kHz}$）时优先采用 & 极高速、低开关频率或电流采样噪声显著时优先采用 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{阶段结论、复现文件清单与下课预告}
+
+\subsection{核心结论}
+\begin{enumerate}
+  \item 在电流环 PI 输出端叠加前馈补偿 $u_{d,\mathrm{ff}} = -\omega_e L_q i_q$ 与 $u_{q,\mathrm{ff}} = \omega_e (L_d i_d + \psi_f)$，可在代数上彻底抵消 $d$-$q$ 交叉耦合与永磁反电动势，将 $1000~\mathrm{r/min}$ 下的初始电流冲击（$-4.765~\mathrm{A}$）与 $d$ 轴串扰（$+1.247~\mathrm{A}$）双双压降至 $\underline{0.0000~\mathrm{A}}$，严格恢复 $\tau_{cc} = 1.00~\mathrm{ms}$、零超调的理想一阶响应；
+  \item 拓展实验证实，前馈解耦具有优异的参数鲁棒性（电感缩水 $25\%$、磁链缩水 $10\%$ 时串扰仍缩小近 $5$ 倍且保持零静差），且转速越高（如 $2000~\mathrm{r/min}$）其相对纯 PI 的性能优势越悬殊；
+  \item 前馈与 PI 构成“前馈粗调扛大头、反馈细调消静差”的协同架构，是现代高性能 PMSM 矢量控制电流内环的工程标配。
+\end{enumerate}
+
+\subsection{本课源码文件清单与复现步骤}
+\begin{enumerate}
+  \item 参数文件：\textrm{pmsm\_\allowbreak{}params.m}（含 $\omega_{cc}=1000~\mathrm{rad/s}$、$K_p=8.5$、$K_i=2875$ 及电机标准参数）；
+  \item Simulink 模型：\textrm{L10\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}Decoupled.slx}（内含 \textrm{M05\_\allowbreak{}Current\_\allowbreak{}PI\_\allowbreak{}Decoupled}，健康度 \textrm{healthy}）；
+  \item 拓展实验与出图脚本：\textrm{L10\_\allowbreak{}extra\_\allowbreak{}ff\_\allowbreak{}experiments.m}、\textrm{export\_\allowbreak{}L10\_\allowbreak{}figures.m}；
+  \item 复现步骤：在 MATLAB 命令行依次运行 \textrm{pmsm\_\allowbreak{}params}、\textrm{sim('L10\_\allowbreak{}Current\_\allowbreak{}Loop\_\allowbreak{}Decoupled')} 及 \textrm{L10\_\allowbreak{}extra\_\allowbreak{}ff\_\allowbreak{}experiments}，即可完整复现本文所有数据与曲线。
+\end{enumerate}
+
+\subsection{下课预告（第 11 课）}
+至此，电流内环（M05）已具备毫秒级跟踪与完全解耦能力，可直接等效为一个受控转矩发生器。下一课（\textbf{第 11 课：转速环 PI 控制与抗饱和设计，M06}）将正式搭建外环转速控制器，推导经典对称最优法（典 II 型）与带宽法转速环 PI 整定公式，并结合第 2 课的机械惯性模型研究启停超调与抗负载突加扰动特性。
+
+\end{document}

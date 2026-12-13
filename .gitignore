@@ -1,0 +1,28 @@
+# MATLAB / Simulink build caches & backups
+slprj/
+*.slxc
+*.autosave
+*.asv
+*.m~
+*.slx.r20*
+*.mdl.r20*
+*.mex*
+
+# LaTeX intermediate build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv
+reports/preview/
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp

@@ -1,0 +1,10 @@
+%% PMSM_FOC_16Lessons_Simulink — 一键环境初始化脚本
+% 运行本脚本即可自动将 models/ 与 scripts/ 加入 MATLAB 路径并加载统一电机参数
+
+proj_root = fileparts(mfilename('fullpath'));
+addpath(fullfile(proj_root, 'models'));
+addpath(fullfile(proj_root, 'scripts'));
+pmsm_params;
+
+fprintf('[startup_pmsm] 项目路径已就绪: %s\n', proj_root);
+fprintf('[startup_pmsm] 提示: 可直接运行 open_system(''L15_Full_Switching_FOC_Level5'') 或 L15_comprehensive_stress_test\n');
