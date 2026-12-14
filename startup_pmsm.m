@@ -2,6 +2,7 @@
 % 运行本脚本即可自动将 models/ 与 scripts/ 加入 MATLAB 路径并加载统一电机参数
 
 proj_root = fileparts(mfilename('fullpath'));
+set_param(0, 'ErrorIfLoadNewModel', 'off'); % 跨版本兼容 (R2023b/R2024b/R2025b 无损打开)
 addpath(fullfile(proj_root, 'models'));
 addpath(fullfile(proj_root, 'scripts'));
 pmsm_params;
