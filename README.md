@@ -11,6 +11,7 @@ PMSM_FOC_16Lessons_Simulink/
 ├── README.md                # 项目说明文档
 ├── models/                  # 第 1~15 课全部 15 个 healthy 级白箱 Simulink 模型 (.slx)
 ├── scripts/                 # 统一参数脚本、拓展对比实验脚本、黑白矢量出图与模型美化脚本 (.m)
+├── slides/                  # 16 页极简三色教学 PPT（含全部演讲者备注）与逐字讲稿 (.pptx / .md)
 └── reports/
     ├── pdf/                 # 第 1~16 课全部 15 份纯黑白可双面打印正式 PDF 报告
     └── latex/               # 全部 15 份 XeLaTeX 源码 (.tex) 与 figures/ 纯黑白矢量配图
@@ -23,12 +24,16 @@ PMSM_FOC_16Lessons_Simulink/
    ```matlab
    startup_pmsm
    ```
-3. 打开或仿真任意课程模型，例如 Level 5 终极纯基础块开关级整机：
+3. 若使用 MATLAB R2023b 等旧版本打开 R2024b 保存的 `.slx` 模型，先执行：
+   ```matlab
+   set_param(0, 'ErrorIfLoadNewModel', 'off')
+   ```
+4. 打开或仿真任意课程模型，例如 Level 5 终极纯基础块开关级整机：
    ```matlab
    open_system('L15_Full_Switching_FOC_Level5')
    sim('L15_Full_Switching_FOC_Level5')
    ```
-4. 运行第 16 课四大极端工况全角度压力测试：
+5. 运行第 16 课四大极端工况全角度压力测试：
    ```matlab
    L15_comprehensive_stress_test
    ```
