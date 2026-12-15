@@ -26,3 +26,6 @@ reports/preview/
 Thumbs.db
 desktop.ini
 *.tmp
+
+# Unrelated local scratch folder
+新建文件夹/

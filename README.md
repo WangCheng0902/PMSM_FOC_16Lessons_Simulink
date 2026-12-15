@@ -11,8 +11,9 @@ PMSM_FOC_16Lessons_Simulink/
 ├── README.md                # 项目说明文档
 ├── models/                  # 第 1~15 课全部 15 个 healthy 级白箱 Simulink 模型 (.slx)
 ├── scripts/                 # 统一参数脚本、拓展对比实验脚本、黑白矢量出图与模型美化脚本 (.m)
-├── slides/                  # 16 页极简三色教学 PPT（含全部演讲者备注）与逐字讲稿 (.pptx / .md)
+├── slides/                  # 17 页极简三色教学汇报 PPT / PDF 与逐字讲稿 (.pptx / .pdf / .md)
 └── reports/
+    ├── PMSM_FOC_建模分析与汇报答疑总结.md  # 建模边界、扰动、验证方法与高频质询答疑汇总
     ├── pdf/                 # 第 1~16 课全部 15 份纯黑白可双面打印正式 PDF 报告
     └── latex/               # 全部 15 份 XeLaTeX 源码 (.tex) 与 figures/ 纯黑白矢量配图
 ```
