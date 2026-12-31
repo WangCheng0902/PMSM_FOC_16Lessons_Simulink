@@ -1,0 +1,232 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=24mm, bottom=23mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 正文中文字体宋体（含伪粗体），西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+\linespread{1.20}\selectfont
+
+% 标题层级（严格遵循黑白激光打印报告规范）
+\ctexset{
+  section = {
+    format = \raggedright\zihao{4}\heiti,
+    beforeskip = 9pt,
+    afterskip = 3pt
+  },
+  subsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    beforeskip = 6pt,
+    afterskip = 2pt
+  },
+  subsubsection = {
+    format = \raggedright\zihao{-4}\songti\bfseries,
+    beforeskip = 4pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉页脚（纯黑白简洁样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{-5}\songti PMSM FOC 16 课 Simulink 精讲总结（L09–L14）}
+\fancyhead[R]{\zihao{-5}\songti 黑白打印正式版}
+\fancyfoot[C]{\zihao{-5} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+
+\begin{center}
+{\zihao{4}\heiti 第一篇（2026 年 12 月 17 日）}\\[3pt]
+{\zihao{3}\heiti 永磁同步电机矢量控制（PMSM FOC）控制器与双闭环精讲总结（L09–L12）}
+\end{center}
+\vspace{1pt}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5} \textbf{整理日期}：2026 年 12 月 17 日 \\ \textbf{覆盖范围}：L09 纯 PI 电流环、L10 前馈解耦对比、L11 抗饱和转速环、L12 Level 4 理想源双闭环 FOC \\ \textbf{前序报告}：PMSM\_FOC\_建模分析与汇报答疑总结.md、PMSM\_FOC\_进阶原理与硬件落地讨论总结.md}}\vspace{4pt}
+\section*{一、电流内环深度解析（L09–L10，M05）}
+\subsection*{1. 带宽法（零极点对消）参数整定}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 忽略轴间耦合后，单轴绕组为一阶对象 $G_p(s) = \frac{1}{Ls + R_s}$；
+\item 令 PI 零点对消电气极点（$K_i/K_p = R_s/L$），取期望闭环带宽 $\omega_{cc} = 1000\ \mathrm{rad/s}$（约 $159\ \mathrm{Hz}$，理论时间常数 $\tau_{cc} = 1/\omega_{cc} = 1.00\ \mathrm{ms}$）：
+\[K_p = L\omega_{cc} = \mathbf{8.5\ \mathrm{V/A}}, \qquad K_i = R_s\omega_{cc} = \mathbf{2875\ \mathrm{V/(A\cdot s)}} \;\Longrightarrow\; G_{cl}(s) = \frac{1000}{s + 1000}\]
+\end{itemize}
+\subsection*{2. 核心机理三问精解}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为什么输入是电流（指令 + 反馈 + $\omega_e$），输出是电压 $(u_d^*, u_q^*)$？}\\绕组中唯一能推动电流增减的物理手段是施加电压（$u = R_s i + L\frac{\mathrm{d}i}{\mathrm{d}t} + \text{旋转电势}$）。比例项（单位 $\mathrm{V/A}$）在阶跃瞬间猛加高压克服电感阻碍，积分项稳态托住电阻压降与反电势，前馈项提前抵消旋转耦合电势。例如 $1000\ \mathrm{r/min}$ 下稳态保持 $i_d=0,\ i_q=2\ \mathrm{A}$ 时，控制器自动输出 $u_d^* = -7.12\ \mathrm{V}$（抵消 $-\omega_e L_q i_q$）、$u_q^* = +79.05\ \mathrm{V}$（电阻压降 $5.75\ \mathrm{V}$ + 反电势 $73.30\ \mathrm{V}$）。
+\item \textbf{如何理解电流环带宽与在系统中的角色？}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{时域}：$\tau_{cc}=1\ \mathrm{ms}$，阶跃后 {\ttfamily 1 ms} 达 {\ttfamily 63.2\%}、{\ttfamily 3 ms} 达 {\ttfamily 95\%}、{\ttfamily 4$\sim$5 ms} 零超调收口，比绕组天然时间常数（{\ttfamily 2.96 ms}）快近 3 倍；
+\item \textbf{三大角色}：{\fontspec{SimSun}①} 把电磁绕组包装成转速环眼里的“瞬时大力士”（比 125 ms 机械轴快 125 倍）；{\fontspec{SimSun}②} 前线防火墙（1 ms 内就地消化母线波动、阻漂与反电势变化）；{\fontspec{SimSun}③} 硬件贴身保镖（锁死 $i_d=0$ 与安全电流上限）。
+\end{itemize}
+\item \textbf{为何电流环仿真只需 M02 电磁模型，不需完整三相白箱电机？}\\{\fontspec{SimSun}①} 时间尺度差 125 倍，几毫秒阶跃内转速近似恒定；{\fontspec{SimSun}②} 理想电源下两对正逆坐标变换互逆抵消（误差 $10^{-15}$）；{\fontspec{SimSun}③} 锁定恒速可严格控制单一变量，精准测出上升时间与串扰指标；{\fontspec{SimSun}④} 与现实测功机恒速/堵转标定电流环完全一致。
+\end{enumerate}
+\newpage\subsection*{3. L09（纯 PI）vs L10（前馈解耦）波形解读与定量对比}
+\begin{center}
+\renewcommand{\arraystretch}{1.24}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{3.6cm}|>{\centering\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{2.9cm}|>{\raggedright\arraybackslash}p{5.8cm}|}
+\hline
+\textbf{观察子图 / 指标} & \textbf{L09 纯 PI（18 块）} & \textbf{L10 前馈解耦（25 块）} & \textbf{波形特征与机理} \\ \hline
+\textbf{图 (a) $0\sim 10\ \mathrm{ms}$ 初始冲击} & \textbf{{\ttfamily -4.76 A}} 深坑 & \textbf{{\ttfamily 0.0000 A}} & 纯 PI 积分器从 {\ttfamily 0 V} 爬升慢，被 {\ttfamily 73.30 V} 反电势倒灌；前馈 $t=0$ 一步到位顶住 \\ \hline
+\textbf{图 (a) $10\ \mathrm{ms}$ 阶跃上升时间 / 超调} & {\ttfamily 1.30 ms} / {\ttfamily 1.99\%} & \textbf{{\ttfamily 1.00 ms} / {\ttfamily 0.00\%}} & 前馈消除耦合拖累，还原标准一阶无超调响应 \\ \hline
+\textbf{图 (b) $d$ 轴耦合串扰峰（$i_d^*=0$）} & \textbf{{\ttfamily +1.25 A}} 鼓包 + 负坑 & \textbf{{\ttfamily 0.0000 A} 直线} & $q$ 轴阶跃/回落不再向 $d$ 轴注入串扰，彻底正交解耦 \\ \hline
+\textbf{图 (c) 控制器输出电压 $u_q^*, u_d^*$} & 滞后慢爬凑电压 & $t=0$ 即立于 {\ttfamily 73.30 V} & $10\ \mathrm{ms}$ 阶跃瞬间 $u_q^*$ 冲高至 {\ttfamily $\sim$115 V} 强推电感，随后回落至稳态 \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\section*{二、转速外环与反计算抗饱和解析（L11，M06）}
+\subsection*{1. 输入输出因果与参数整定}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为何输入转速、输出 $q$ 轴电流 $i_q^*$}：由牛顿方程 $J\frac{\mathrm{d}\omega_m}{\mathrm{d}t}=T_e-T_L-B\omega_m$，调速必须靠电磁转矩 $T_e$；表贴式电机 $T_e = K_t i_q$（$K_t=1.05\ \mathrm{N\cdot m/A}$），故转矩指令等价于 $i_q^*$，可直接对接 M05 并在出口加 $\pm 15\ \mathrm{A}$ 保护限幅。
+\item \textbf{5 倍频带分离 + 典 II 型对称最优（$h=5,\ \gamma=67.4^\circ$）}：
+\[\omega_{cs} = \frac{\omega_{cc}}{5} = 200\ \mathrm{rad/s}, \quad K_{p\omega} = \frac{J\omega_{cs}}{K_t} = \mathbf{0.1905}, \quad K_{i\omega} = \frac{K_{p\omega}\omega_{cs}}{h} = \mathbf{7.619}, \quad K_b = \frac{K_{i\omega}}{K_{p\omega}} = \mathbf{40}\]
+\end{itemize}
+\subsection*{2. L11 主仿真波形三阶段解读（{\ttfamily ode45}, {\ttfamily 0.35 s}, {\ttfamily MaxStep=1e-4}, {\ttfamily RelTol=1e-6}）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{$10\sim 120\ \mathrm{ms}$ 空载起动至 {\ttfamily 1000 r/min}}：前 {\ttfamily 3.24 ms} 顶满 {\ttfamily +15 A} 限流平顶（最大转矩 {\ttfamily 15.75 N·m}）极速冲刺，{\ttfamily 90\%} 上升时间 \textbf{{\ttfamily 8.64 ms}}，反计算抗饱和将超调压至 \textbf{{\ttfamily 10.29\%}}（无抗饱和 {\ttfamily 11.74\%}），空载稳态 $i_q^* \approx 0.80\ \mathrm{A},\ T_e \approx 0.84\ \mathrm{N\cdot m}$。
+\item \textbf{$120\sim 250\ \mathrm{ms}$ 突加 {\ttfamily 2.0 N·m} 负载}：转速短暂跌落 \textbf{{\ttfamily 75.36 r/min}}（最低 {\ttfamily 924.64 r/min}），PI 自动将 $i_q^*$ 抬至 {\ttfamily 2.70 A}、$T_e$ 抬至 \textbf{{\ttfamily 2.84 N·m}}（{\ttfamily 2.0} 负载 + {\ttfamily 0.84} 摩擦），实现零静差恢复。
+\item \textbf{$250\sim 350\ \mathrm{ms}$ 带载降速至 {\ttfamily 500 r/min}}：误差变负触发 {\ttfamily -7 A} 负向电流与 {\ttfamily -5.5 N·m} 负转矩主动电制动，平稳落至 {\ttfamily 500 r/min}（稳态 $T_e = 2.42\ \mathrm{N\cdot m},\ i_q^* = 2.31\ \mathrm{A}$）。
+\end{enumerate}
+\subsection*{3. 三大工程拓展验证结论（{\ttfamily L11\_extra\_speed\_experiments.m}）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{$5J$ 大惯量抗饱和}：反计算（$K_b=40$）将超调从 \textbf{{\ttfamily 50.40\%}} 压降至 \textbf{{\ttfamily 8.58\%}}（削减 {\ttfamily 41.8\%}）；
+\item \textbf{传统 PI vs 改型 IP}：IP 消除分子零点实现 \textbf{{\ttfamily 0.00\%} 零超调}且抗扰不降；
+\item \textbf{内外环频带冲突}：外环 $\omega_{cs}=800\ \mathrm{rad/s}$ 逼近内环时相角裕度崩塌，触发剧烈高频振荡。
+\end{itemize}
+\section*{三、理想电压源双闭环 FOC 里程碑（L12，Level 4）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{架构与验收}：首次将 M06 + M05 + 坐标变换 + L08 三相白箱电机全链路闭环（{\ttfamily ode45}, {\ttfamily 0.40 s}, {\ttfamily MaxStep=5e-5}, {\ttfamily RelTol=1e-6}），确立无开关纹波下的理论零误差基准：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 全程直轴最大偏差 $\max|i_d| = \mathbf{1.78\times 10^{-14}\ \mathrm{A}}$（机器精度完全解耦）；
+\item 启动峰值（{\ttfamily 1102.87 r/min}）与突载跌落（{\ttfamily 75.36 r/min}）与 L11 独立外环分毫不差；
+\item {\ttfamily 240 ms} 带载满速反转过零仅 \textbf{{\ttfamily 6.80 ms}}（过零点三相电流相序自动由 ABC 翻转为 ACB），反转带载稳态 $T_e = \mathbf{+1.1634\ \mathrm{N\cdot m}}$（转速负、转矩正，进入\textbf{第四象限发电制动}拉住外部正负载）。
+\end{itemize}
+\item \textbf{三大实战拓展（{\ttfamily L12\_extra\_foc\_experiments.m}）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 编码器零位偏移 $60^\circ$ $\rightarrow$ 同转矩相电流翻倍至 {\ttfamily 5.401 A}，铜耗暴增至 \textbf{{\ttfamily 3.99 倍}}；
+\item 超基速 {\ttfamily 2500 r/min} 弱磁 $\rightarrow$ $i_d^*=0$ 撞 {\ttfamily 179.56 V} 电压墙止步 {\ttfamily 2274.14 r/min}；加 \textbf{$i_d^*=-10\ \mathrm{A}$} 抵消 {\ttfamily 89 V} 反电势稳达 \textbf{{\ttfamily 2501.11 r/min}}；
+\item {\ttfamily 40 ms} 斜坡柔化反转 $\rightarrow$ 反转超调由 {\ttfamily 19.73\%} 降至 \textbf{{\ttfamily 13.35\%}}。
+\end{itemize}
+\item \textbf{后续预告}：下一阶段将进入 Level 5 开关级功率驱动（L13 三相逆变器 M08 $\rightarrow$ L14 SVPWM 调制器 M07 $\rightarrow$ L15–L16 开关级整机与四大压力测试）。
+\end{itemize}
+
+\vspace{10pt}\noindent\rule{\linewidth}{0.8pt}\vspace{8pt}
+
+\begin{center}
+{\zihao{4}\heiti 第二篇（2026 年 12 月 18 日）}\\[3pt]
+{\zihao{3}\heiti 永磁同步电机矢量控制（PMSM FOC）功率驱动级精讲总结（L13–L14）}
+\end{center}
+\vspace{1pt}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5} \textbf{整理日期}：2026 年 12 月 18 日 \\ \textbf{覆盖范围}：L13 三相电压源型逆变器（M08）、L14 空间矢量脉宽调制 SVPWM（M07） \\ \textbf{前序报告}：PMSM\_FOC\_建模分析与汇报答疑总结.md、PMSM\_FOC\_进阶原理与硬件落地讨论总结.md、PMSM\_FOC\_控制器与双闭环精讲总结\_L09\_L12.md}}\vspace{4pt}
+\section*{一、三相电压源型逆变器（L13，M08）}
+\subsection*{1. 模块定位与数学模型}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{核心作用}：将直流母线电压 $U_{\mathrm{dc}} = 311\ \mathrm{V}$ 按三相桥臂开关指令 $(S_a, S_b, S_c) \in \{0, 1\}^3$ 斩波为高频脉冲电压，取代 L12 中的理想连续电压源，迈入 \textbf{Level 5 开关级建模}。
+\item \textbf{白箱解析方程}（100\% 纯基础模块实现，假设三相星形对称负载、中性点 $N$ 浮空）：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 共模电压（星点对直流母线负端电位）：
+\[u_{No} = \frac{U_{\mathrm{dc}}}{3}(S_a + S_b + S_c)\]
+\item 三相输出相电压（对称 \textbf{5 电平}：$0,\ \pm\frac{1}{3}U_{\mathrm{dc}},\ \pm\frac{2}{3}U_{\mathrm{dc}}$，即 $0,\ \pm 103.7\ \mathrm{V},\ \pm 207.3\ \mathrm{V}$）：
+\[\begin{bmatrix} u_a \\ u_b \\ u_c \end{bmatrix} = \frac{U_{\mathrm{dc}}}{3} \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix} \begin{bmatrix} S_a \\ S_b \\ S_c \end{bmatrix}\]
+\item 线电压（对称 \textbf{3 电平}：$0,\ \pm U_{\mathrm{dc}}$，即 $0,\ \pm 311.0\ \mathrm{V}$）：$u_{ab} = U_{\mathrm{dc}}(S_a - S_b)$。
+\end{itemize}
+\item \textbf{8 种基本开关状态}：包含 6 个幅值均为 $\frac{2}{3}U_{\mathrm{dc}} = 207.3\ \mathrm{V}$、互差 $60^\circ$ 的有效矢量 $V_1(100)\sim V_6(101)$，以及 2 个零矢量 $V_0(000)$（$u_{No}=0\ \mathrm{V}$）和 $V_7(111)$（$u_{No}=311\ \mathrm{V}$）。
+\end{itemize}
+\subsection*{2. 验证方法与定量验收}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{测试台架}：采用 10 kHz 载波、50 Hz 基波、调制度 $m = 0.85$ 的 SPWM 驱动 M08 逆变器，后端挂载与电机定子一致的 RL 负载（$R_s = 2.875\ \Omega,\ L_s = 8.5\ \mathrm{mH}$），求解器采用 {\ttfamily ode45}、{\ttfamily MaxStep = 2e-6 s} 以精准捕捉开关边沿。
+\item \textbf{理论基准}：50 Hz 目标基波相电压 $U_{1,\mathrm{th}} = m \cdot \frac{U_{\mathrm{dc}}}{2} = 0.85 \times 155.5 = 132.175\ \mathrm{V}$；定子阻抗 $|Z| = \sqrt{R_s^2 + (2\pi \cdot 50 \cdot L_s)^2} = 3.9238\ \Omega$；理论稳态基波电流 $I_{\mathrm{th}} = \frac{132.175}{3.9238} = \mathbf{33.685\ \mathrm{A}}$。
+\end{itemize}
+\begin{center}
+\renewcommand{\arraystretch}{1.24}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{3.4cm}|>{\centering\arraybackslash}p{3.3cm}|>{\centering\arraybackslash}p{3.1cm}|>{\raggedright\arraybackslash}p{5.2cm}|}
+\hline
+\textbf{验收项目} & \textbf{理论值} & \textbf{L13 实测值} & \textbf{结论与物理意义} \\ \hline
+\textbf{线电压 $u_{ab}$ 电平} & $0,\ \pm 311.00\ \mathrm{V}$ & \textbf{{\ttfamily $\pm$311.00 V}}（3 电平） & 精确匹配直流母线电压 \\ \hline
+\textbf{相电压 $u_a$ 电平} & $0,\ \pm 103.7,\ \pm 207.3\ \mathrm{V}$ & \textbf{{\ttfamily $\pm$207.33 V}}（5 电平） & 精确复现星形中点分压规律 \\ \hline
+\textbf{共模电压 $u_{No}$} & $0 \sim 311.00\ \mathrm{V}$（4 电平） & \textbf{{\ttfamily 0.00 $\sim$ 311.00 V}} & 浮地中性点随 10 kHz 开关跳变 \\ \hline
+\textbf{50 Hz 基波电流幅值} & {\ttfamily 33.685 A} & \textbf{{\ttfamily 33.683 A}} & 误差仅 \textbf{{\ttfamily 0.01\%}}，功率转换保真 \\ \hline
+\textbf{10 kHz 开关纹波 / THD} & $< 1\%$ & \textbf{{\ttfamily 0.475 A} / {\ttfamily 0.36\%}} & 定子电感低通滤波滤平高频脉冲 \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{3. 工程拓展实验结论（开关频率权衡与硬件死区）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{开关频率权衡（$m=0.85$）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item {\ttfamily 2 kHz}：电流纹波 {\ttfamily 2.260 A}（THD {\ttfamily 1.81\%}），锯齿粗大且伴随刺耳音频啸叫；
+\item \textbf{{\ttfamily 10 kHz}（工程折中点）}：纹波压至 \textbf{{\ttfamily 0.490 A}}（THD \textbf{{\ttfamily 0.37\%}}），波形平滑且 IGBT 开关损耗适中；
+\item {\ttfamily 25 kHz}（静音区）：纹波略降至 {\ttfamily 0.365 A}（THD {\ttfamily 0.24\%}），但开关损耗飙升至 {\ttfamily 2.5 倍}。
+\end{itemize}
+\item \textbf{低速硬件死区畸变（$m=0.12$，$T_d = 3\ \mu\mathrm{s}$）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 无死区时基波电流 {\ttfamily 4.641 A}（THD {\ttfamily 0.94\%}）；加入 $3\ \mu\mathrm{s}$ 死区后，基波暴跌至 \textbf{{\ttfamily 1.791 A}（损失 {\ttfamily -61.4\%}）}，电流出现明显过零平顶，THD 飙升至 \textbf{{\ttfamily 11.53\%}}。说明低速高精度驱动必须引入死区补偿。
+\end{itemize}
+\end{itemize}
+\section*{二、空间矢量脉宽调制 SVPWM（L14，M07）}
+\subsection*{1. 模块定位与零序注入白箱原理}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{核心作用}：直接接收反 Park 变换输出的静止坐标系参考电压 $(u_\alpha^*, u_\beta^*)$ 与母线电压 $U_{\mathrm{dc}}$，实时生成三相桥臂开关脉冲 $(S_a, S_b, S_c)$ 驱动 M08。
+\item \textbf{零序注入等效法}：先经反 Clarke 得到三相目标电压 $(u_a^*, u_b^*, u_c^*)$，再注入中点偏移零序分量：
+\[u_{\mathrm{zs}} = -\frac{1}{2}\bigl(\max(u_a^*, u_b^*, u_c^*) + \min(u_a^*, u_b^*, u_c^*)\bigr)\]
+将归一化调制波 $m_x = \frac{u_x^* + u_{\mathrm{zs}}}{U_{\mathrm{dc}}/2}$ 与 10 kHz 中心对称三角载波比较即可直接生成七段式 SVPWM 脉冲。该方法与传统扇区时间分配完全数学等价，且无需查表与三角函数，纯加减乘除即可在 Simulink 与 DSP 中高效实现。
+\end{itemize}
+\subsection*{2. “卡点”A/B 对比验证方法}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{验证链路}：{\ttfamily M07\_SVPWM} $\rightarrow$ {\ttfamily M08\_ThreePhase\_Inverter} $\rightarrow$ {\ttfamily Stator\_RL\_Load}（与 SPWM 同台对比）。
+\item \textbf{巧妙的“卡点”电压选择（{\ttfamily 175.0 V}、50 Hz）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 在 $U_{\mathrm{dc}} = 311\ \mathrm{V}$ 下，传统 SPWM 线性上限为 $U_{\mathrm{dc}}/2 = \mathbf{155.5\ \mathrm{V}}$，而 SVPWM 线性上限为 $U_{\mathrm{dc}}/\sqrt{3} \approx \mathbf{179.56\ \mathrm{V}}$；
+\item 故意给定 \textbf{{\ttfamily 175.0 V}}（恰好卡在 {\ttfamily 155.5 V} 与 {\ttfamily 179.56 V} 之间），迫使 SPWM 进入过调制削顶区，同时检验 SVPWM 是否仍能在线性区内满额、低失真输出。
+\end{itemize}
+\item \textbf{三级量化指标}：
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 调制波峰值是否压在 {\ttfamily $\pm$1} 载波边界以内；
+\item 相电压 $u_a$ 是否保持对称五电平（证明零序分量完全被浮空星点 $u_{No}$ 抵消）；
+\item 50 Hz 实测基波电流是否精准命中理论值 $I_{\mathrm{th}} = \frac{175.0}{3.9238} = \mathbf{44.599\ \mathrm{A}}$，并对比 THD。
+\end{enumerate}
+\end{itemize}
+\subsection*{3. 两张核心仿真图像分析}
+\subsubsection*{（1）空间正六边形与七段式对称发波（{\ttfamily L14\_SVPWM\_Hexagon\_7Seg\_BW}）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{子图 (a) 空间正六边形与内切圆（$+15.47\%$ 几何来源）}：6 个有效矢量构成外接半径 $207.3\ \mathrm{V}$ 的正六边形；SVPWM 最大内切圆半径为 \textbf{{\ttfamily 179.6 V}}，SPWM 线性极限圆半径为 \textbf{{\ttfamily 155.5 V}}，两者比值 $2/\sqrt{3} \approx 1.1547$，直观解释了 SVPWM 凭空多出 \textbf{{\ttfamily +15.47\%}} 线性电压空间的原因。
+\item \textbf{子图 (b) 第 I 扇区七段式对称发波（{\ttfamily 100 $\mu$s} 周期）}：一个 10 kHz 周期内三相驱动脉冲严格按 {\ttfamily 000 $\rightarrow$ 100 $\rightarrow$ 110 $\rightarrow$ 111 $\rightarrow$ 110 $\rightarrow$ 100 $\rightarrow$ 000} 中心对称切换。每次跳变\textbf{仅翻转一个桥臂}（格雷码特性，开关损耗最低），零矢量 {\ttfamily 000} 放两端、{\ttfamily 111} 放正中，对称抵消偶次谐波与磁链脉动。
+\end{itemize}
+\subsubsection*{（2）175 V 工况下 SVPWM vs SPWM 同台对决（{\ttfamily L14\_SVPWM\_vs\_SPWM\_BW}，{\ttfamily 20–40 ms} 稳态周期）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{子图 (a) 调制波对比}：SPWM 正弦波峰值冲到 \textbf{{\ttfamily 1.125}}，越出 {\ttfamily $\pm$1} 边界导致严重削顶；SVPWM 被零序分量“压扁”为经典\textbf{双峰马鞍波}，峰值压低至 \textbf{{\ttfamily 0.975}}，稳稳留在 {\ttfamily $\pm$1} 线性区内。
+\item \textbf{子图 (b) A 相五电平相电压 $u_a$}：干净呈现 {\ttfamily 0}、{\ttfamily $\pm$103.7 V}、{\ttfamily $\pm$207.3 V} 对称五电平，验证零序电压被浮空星点完全吸收，不串入相电压。
+\item \textbf{子图 (c) 实测定子电流对决}：
+\end{itemize}
+\begin{center}
+\renewcommand{\arraystretch}{1.24}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{3.0cm}|}
+\hline
+\textbf{调制方式} & \textbf{调制波峰值（边界 $\le 1$）} & \textbf{50 Hz 基波电流（理论 {\ttfamily 44.599 A}）} & \textbf{电流 THD} & \textbf{工程表现} \\ \hline
+\textbf{SPWM} & {\ttfamily 1.1254}（过调制削顶） & {\ttfamily 42.622 A}（\textbf{{\ttfamily -4.43\%}} 亏欠） & {\ttfamily 0.83\%} & 顶部削平、电压不足、畸变加重 \\ \hline
+\textbf{SVPWM（L14）} & \textbf{{\ttfamily 0.9746}}（线性区内） & \textbf{{\ttfamily 44.718 A}}（误差 \textbf{{\ttfamily +0.27\%}}） & \textbf{{\ttfamily 0.30\%}} & 马鞍波满额输出，谐波仅为 SPWM 的约 $1/2.8$ \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{4. SVPWM 相对 SPWM 的四大核心优势}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{母线利用率高 {\ttfamily +15.47\%}}：利用星形浮地中点自由度注入零序分量压平波顶，线电压幅值可达满额 $1.00\,U_{\mathrm{dc}}$；
+\item \textbf{谐波更低}：七段式对称分布零矢量与格雷码单臂切换，使磁链误差矢量绕理想圆做最小振幅对称摆动；
+\item \textbf{损耗可控}：显式掌握 {\ttfamily 000}/{\ttfamily 111} 零矢量分配自由度，必要时可无缝切五段式（DPWM）降低约 33\% 开关损耗；
+\item \textbf{天然契合数字 FOC}：直接接收反 Park 输出的 $(u_\alpha^*, u_\beta^*)$，无需额外正弦查表。
+\end{enumerate}
+\section*{三、阶段小结与后续预告}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 至此，\textbf{功率执行子系统（M07 SVPWM + M08 三相逆变器）}已全部独立建模并量化验收完毕；
+\item 下一阶段将进入项目收官——\textbf{L15–L16（Level 5 全开关级矢量控制整机与四大极端工况压力测试）}，将前 14 课的 8 个白箱模块完整闭环，验证开关纹波下的动态跟踪、重负载、母线欠压与高温阻漂鲁棒性。
+\end{itemize}
+
+\end{document}

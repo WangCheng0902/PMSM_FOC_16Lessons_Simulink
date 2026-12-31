@@ -1,0 +1,148 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=24mm, bottom=23mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 正文中文字体宋体（含伪粗体），西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+\linespread{1.22}\selectfont
+
+% 标题层级（严格遵循黑白激光打印报告规范）
+\ctexset{
+  section = {
+    format = \raggedright\zihao{4}\heiti,
+    beforeskip = 9pt,
+    afterskip = 3pt
+  },
+  subsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    beforeskip = 6pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉页脚（纯黑白简洁样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{-5}\songti PMSM FOC 16 课 Simulink 精讲总结（L15–L16 收官篇）}
+\fancyhead[R]{\zihao{-5}\songti 黑白打印正式版}
+\fancyfoot[C]{\zihao{-5} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+
+\begin{center}
+{\zihao{3}\heiti 永磁同步电机矢量控制（PMSM FOC）开关级整机与压力测试精讲总结（L15–L16）}
+\end{center}
+\vspace{2pt}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5} \textbf{整理日期}：2026 年 12 月 24 日 \\ \textbf{覆盖范围}：L15 Level 5 全开关级整机合体、L16 四大极端工况压力测试、嵌入式量产落地 4 步改造详解 \\ \textbf{前序报告}：PMSM\_FOC\_建模分析与汇报答疑总结.md、PMSM\_FOC\_进阶原理与硬件落地讨论总结.md、PMSM\_FOC\_控制器与双闭环精讲总结\_L09\_L12.md、PMSM\_FOC\_功率驱动级精讲总结\_L13\_L14.md}}\vspace{4pt}
+\section*{一、Level 5 开关级整机架构与工程指标（L15）}
+\subsection*{1. 从 Level 4 到 Level 5 的“无痛”升级}
+得益于前 14 课严格的接口标准化与模块化封装，升级至终极开关级整机（{\zihao{5}\ttfamily L15\_Full\_\allowbreak Switching\_FOC\_Level5.slx}）时，\textbf{转速外环 M06、电流内环 M05 与三相白箱电机本体无需修改}，仅需拔除 L12 中的理想连续电压源，无缝替换入功率驱动链路：
+
+\[\begin{aligned}
+\text{M06\_Speed\_PI} &\rightarrow \text{M05\_Current\_PI\_Decoupled} \\
+&\rightarrow \underbrace{\text{M03\_InvPark} \rightarrow \text{M07\_SVPWM} \rightarrow \text{M08\_ThreePhase\_Inverter}}_{\text{替换理想电压源}} \rightarrow \text{PMSM\_3Phase\_Plant}
+\end{aligned}\]
+\subsection*{2. 三项工业级 MBD 验收标准}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{100\% 纯基础数学块复用}：全模型 {\ttfamily Fcn} 自定义函数块数量严格为 \textbf{{\ttfamily 0}}，跨版本打开零黑箱依赖；
+\item \textbf{经典三区无交叉排布}：上排一字排开前向控制与功率主干，中下独立布置反馈子系统 {\ttfamily M03\_Clarke\_Park\_FB}，右下集中布置 Scope 与 6 路观测端口，长距反馈统一以 {\ttfamily Goto/From} 标签路由；
+\item \textbf{健康检查与极速求解}：{\ttfamily model\_check} 结论为 {\ttfamily healthy}（0 错误，0 警告）；采用 {\ttfamily ode45}、{\ttfamily MaxStep = 5 $\mu$s}（10 kHz 开关周期 {\ttfamily 100 $\mu$s} 的 1/20），完整仿真 {\ttfamily 350 ms}（3500 个 PWM 周期）仅耗时 \textbf{{\ttfamily 2.93 s}}。
+\end{enumerate}
+\section*{二、L15 波形解读：宏观“无感”继承与微观开关纹波剖析}
+在标准三段工况（{\ttfamily 10 ms} 空载起动 {\ttfamily 0 $\rightarrow$ +1000 r/min}、{\ttfamily 120 ms} 突加 {\ttfamily 2.0 N·m} 负载、{\ttfamily 220 ms} 带载满速反转 {\ttfamily +1000 $\rightarrow$ -1000 r/min}）下，L15 开关级整机与 L12 理想源的定量对标如下：
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{3.5cm}|>{\centering\arraybackslash}p{3.6cm}|>{\centering\arraybackslash}p{3.7cm}|>{\raggedright\arraybackslash}p{4.2cm}|}
+\hline
+\textbf{验收指标} & \textbf{L12 Level 4（理想源）} & \textbf{L15 Level 5（10 kHz 开关级）} & \textbf{物理意义与结论} \\ \hline
+\textbf{启动峰值} & {\ttfamily 1102.87 r/min}（超调 {\ttfamily 10.3\%}） & \textbf{{\ttfamily 1102.90 r/min}}（超调 {\ttfamily 10.3\%}） & 宏观动态几乎完全重合 \\ \hline
+\textbf{突加 {\ttfamily 2 N·m} 跌落} & {\ttfamily 75.36 r/min} & \textbf{{\ttfamily 75.37 r/min}} & 抗扰特性完整继承 \\ \hline
+\textbf{满速反转峰值} & {\ttfamily -1196.02 r/min} & \textbf{{\ttfamily -1196.26 r/min}} & 第四象限制动一致 \\ \hline
+\textbf{稳态 $i_d / i_q$ 纹波（pp）} & {\ttfamily 0.000 / 0.000 A} & \textbf{{\ttfamily 0.277 / 0.312 A}} & 真实 10 kHz 锯齿开关纹波 \\ \hline
+\textbf{转矩脉动 / 电流 THD} & {\ttfamily 0.000 / 0.00\%} & \textbf{{\ttfamily 0.327 N·m} / {\ttfamily 3.67\%}} & 满足工业优良标准（{\ttfamily < 5\%}） \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{三个关键波形机理}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为何脉冲高达 $\pm 207.3\ \mathrm{V}$，宏观转速却与理想源几乎一致？}\\定子电感 $L_s$（电气低通）与转轴惯量 $J$（机械低通）构成\textbf{双重低通滤波器}，将 10 kHz 高频开关分量几乎完全滤除，仅放行低频平均电磁转矩，因此宏观动态误差小于 {\ttfamily 0.3 r/min}。
+\item \textbf{为何 L13 电流 THD 仅 {\ttfamily 0.36\%}，到了 L15 反而升至 {\ttfamily 3.67\%}？}\\开关纹波的\textbf{绝对幅值}主要由 $U_{\mathrm{dc}},\ L_s,\ f_{\mathrm{sw}}$ 决定（本电机稳定在约 \textbf{{\ttfamily 0.3 A}}）：L13 测试电流高达 {\ttfamily 33.7 A}，相对占比仅 {\ttfamily 0.36\%}；而 L15 额定带载基波仅 {\ttfamily 2.723 A}，同样的 {\ttfamily 0.3 A} 纹波相对占比放大约 10 倍至 {\ttfamily 3.67\%}，直观印证了\textbf{“轻载 THD 高于重载”}的电力电子规律。
+\item \textbf{为何 {\ttfamily 180–210 ms} 窗口转速均值 {\ttfamily 995.96 r/min}（差约 {\ttfamily 4 r/min}）？}\\距 {\ttfamily 120 ms} 突加负载仅过去 {\ttfamily 60–90 ms}（约 $2.4\,\tau_n$，转速环恢复时间常数约 {\ttfamily 25 ms}），波形仍处于指数收敛尾段；延至 $5\,\tau_n$ 即严格回归 {\ttfamily 1000.0 r/min} 零静差。
+\end{enumerate}
+\section*{三、L16 四大极端工况压力测试结果剖析}
+在不修改任何标称控制器参数的前提下，通过 {\ttfamily L15\_comprehensive\_stress\_test.m} 基于 {\ttfamily Simulink.SimulationInput} 非破坏性注入极端参数，量化验收结果如下：
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.0cm}|>{\centering\arraybackslash}p{3.5cm}|>{\centering\arraybackslash}p{2.2cm}|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.0cm}|}
+\hline
+\textbf{压力测试工况} & \textbf{启动 90\% / 峰值} & \textbf{负载跌落} & \textbf{稳态 $T_e$} & \textbf{$i_d / T_e$ 纹波（pp）} \\ \hline
+\textbf{1. 标称基准}（{\ttfamily 311 V, 1J, 2 N·m}） & {\ttfamily 8.60 ms} / {\ttfamily 1102.9 r/min} & {\ttfamily 75.4 r/min} & {\ttfamily 2.856 N·m} & {\ttfamily 0.277 A} / {\ttfamily 0.327 N·m} \\ \hline
+\textbf{2. {\ttfamily 3J} 大惯量 + {\ttfamily 4 N·m} 重载} & {\ttfamily 20.81 ms} / {\ttfamily 1218.7 r/min} & {\ttfamily 132.8 r/min} & {\ttfamily 5.207 N·m} & {\ttfamily 0.301 A} / {\ttfamily 0.891 N·m} \\ \hline
+\textbf{3. 母线欠压 {\ttfamily -29\%}}（{\ttfamily 220 V}） & \textbf{{\ttfamily 8.60 ms} / {\ttfamily 1102.9 r/min}} & \textbf{{\ttfamily 75.4 r/min}} & {\ttfamily 2.856 N·m} & {\ttfamily 0.276 A} / \textbf{{\ttfamily 0.247 N·m}} \\ \hline
+\textbf{4. 高温电阻 {\ttfamily +50\%}}（{\ttfamily 4.31 $\Omega$}） & {\ttfamily 8.89 ms} / {\ttfamily 1121.7 r/min} & {\ttfamily 78.8 r/min} & {\ttfamily 2.854 N·m} & {\ttfamily 0.290 A} / {\ttfamily 0.332 N·m} \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{核心工程结论}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{{\ttfamily 220 V} 欠压（{\ttfamily -29.3\%}）动态零变化、纹波反降 {\ttfamily 25\%}}：{\ttfamily 1000 r/min} 仅需约 {\ttfamily 80 V} 相电压，远未触碰 {\ttfamily 220 V} 对应的线性上限 $U_{\max}=220/\sqrt{3}=127.0\ \mathrm{V}$；且 {\ttfamily M07\_SVPWM} 实时按 $U_{\mathrm{dc}}/2$ 归一化，自动等比放大占空比抵消跌落。同时开关瞬时电感压差正比于 $U_{\mathrm{dc}}$，欠压后 10 kHz 转矩脉动由 {\ttfamily 0.327} 降至 \textbf{{\ttfamily 0.247 N·m}}（{\ttfamily -25\%}），揭示了新能源车低速降母线降噪的物理奥秘。
+\item \textbf{高温电阻暴涨 {\ttfamily +50\%}（模拟铜绕组升温 \textasciitilde{}125$^\circ$C）强鲁棒}：启动仅慢 {\ttfamily 0.29 ms}、跌落仅多 {\ttfamily 3.4 r/min}，积分器稳稳托住新增电阻压降。
+\item \textbf{{\ttfamily 3J} 大惯量 + {\ttfamily 4 N·m} 双倍重载平稳收敛}：超调压制在 {\ttfamily 21.9\%} 且全程无飞冲发散，得益于 M06 反计算抗饱和在限流平顶期间有效抑制积分累积。
+\end{itemize}
+\section*{四、STM32 / TI C2000 嵌入式量产落地 4 步改造详解}
+结合本项目参数（$f_{\mathrm{sw}} = 10\ \mathrm{kHz}$、$T_s = 100\ \mu\mathrm{s}$、$U_{\mathrm{dc}} = 311\ \mathrm{V}$、$I_{\max} = 15\ \mathrm{A}$、$K_p = 8.5$、$K_i = 2875$），将 L15 连续域白箱模型移植到真实 MCU 需顺序完成以下 4 步改造：
+
+\subsection*{第 1 步：双速离散化（将连续方程转为定时中断 C 代码）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为何双速}：避免将慢速转速环放入高速中断浪费算力并放大测速量化噪声。
+\item \textbf{调度结构}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{快环（{\ttfamily 10 kHz} 中断，$T_s = 100\ \mu\mathrm{s}$）}：读 ADC $\rightarrow$ 读角度 $\rightarrow$ Clarke/Park $\rightarrow$ 电流 PI 与前馈解耦 $\rightarrow$ 反 Park $\rightarrow$ 更新 SVPWM 比较寄存器；
+\item \textbf{慢环（{\ttfamily 1 kHz} 中断，$T_{s,\text{spd}} = 1\ \mathrm{ms}$）}：每 10 次快环执行 1 次转速环（相对 {\ttfamily 125 ms} 机械轴仍快 125 倍），输出 $i_q^*$ 供快环共享。
+\end{itemize}
+\item \textbf{本项目离散积分参数}（后向欧拉法）：
+\[K_{i,d} = K_i \cdot T_s = 2875 \times 10^{-4} = \mathbf{0.2875\ \mathrm{V/(A\cdot tick)}}\]
+转速环（$1\ \mathrm{ms}$）同理：$K_{i\omega,d} = 7.619 \times 10^{-3} = \mathbf{0.007619}$，$K_{b,d} = 40 \times 10^{-3} = \mathbf{0.04}$。
+\end{itemize}
+\subsection*{第 2 步：PWM 同步触发 ADC 采样（避毛刺 + 免费平均滤波）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{触发机制}：将中心对称三角载波（Up-Down 模式）设为\textbf{计数器到波谷（{\ttfamily 0}）或波峰（{\ttfamily Period}）时}硬件自动触发 12 位 SAR ADC。
+\item \textbf{三大收益}：{\fontspec{SimSun}①} 零矢量 {\ttfamily 000}/{\ttfamily 111} 正中三相开关管全部静止，彻底避开开关振铃毛刺；{\fontspec{SimSun}②} 利用奇对称三角纹波特性，零矢量中点瞬时电流\textbf{严格等于该周期真实平均电流}，相当于免费零延迟低通滤波；{\fontspec{SimSun}③} {\ttfamily 000} 时刻三个下管全导通，天然适配低成本下桥臂三电阻采样。
+\item \textbf{影子寄存器更新}：单次 {\ttfamily 100 $\mu$s} 中断内算出的新占空比写入 Shadow Register，待下一个载波顶/谷统一生效，杜绝半周期内产生异常窄脉冲。
+\end{itemize}
+\subsection*{第 3 步：1.5 拍数字延迟角度超前补偿（高速不失耦关键）}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{延迟来源}：{\fontspec{SimSun}①} 计算与寄存器装载延迟（第 $k$ 拍采样计算，第 $k+1$ 拍生效，\textbf{$1.0\,T_s$}）；{\fontspec{SimSun}②} PWM 零阶保持器等效平均作用点滞后（\textbf{$0.5\,T_s$}）。合计总控制延迟 \textbf{$1.5\,T_s$}。
+\item \textbf{不补偿后果}：转子滞后电角度 $\Delta\theta = 1.5\,\omega_e T_s$。{\ttfamily 1000 r/min} 时滞后约 \textbf{{\ttfamily 3.6°}}；但升至 {\ttfamily 6000 r/min} 时滞后高达 \textbf{{\ttfamily 21.6°}}，引发严重 $d/q$ 串扰甚至高速失控。
+\item \textbf{工程补偿}：正 Park 使用当前采样角度 $\theta_e$，反 Park 使用超前预测角度（峰谷双更新模式下系数可减半至 {\ttfamily 0.75}）：
+\[\theta_e' = \theta_e + 1.5\,\omega_e T_s\]
+\end{itemize}
+\subsection*{第 4 步：保护与补偿闭环（既跑得准，又绝对不炸管）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{圆形电压矢量限幅}：取代 L09/L10 的正方形单轴限幅（防止合成矢量 $\sqrt{2}U_{\max}=254\ \mathrm{V}$ 冲出内切圆）。当 $u_d^{*2}+u_q^{*2}>U_{\max}^2$ 时等比缩放回圆周 $U_{\max}=179.56\ \mathrm{V}$（高速弱磁工况优先保 $u_d^*$）。
+\item \textbf{低速硬件死区补偿}：按相电流极性补偿 $\Delta u_x = \operatorname{sign}(i_x)\cdot \frac{T_d}{T_s} U_{\mathrm{dc}}$（过零点附近斜坡过渡防抖）；本项目 {\ttfamily 311 V}、{\ttfamily 3 $\mu$s} 死区下每相补偿幅值约 \textbf{{\ttfamily 9.33 V}}，可消除 L13 实测的 {\ttfamily -61.4\%} 基波损失与过零平顶畸变。
+\item \textbf{上电双校准}：不发波时连采 64–256 次求平均写入 {\ttfamily ADC\_Offset} 消零漂；上电/出厂严格标定编码器零位偏置 {\ttfamily theta\_offset}（避免 L12 实测偏移 $60^\circ$ 导致铜耗暴增 {\ttfamily 3.99 倍}）。
+\item \textbf{软件慢保护 + 硬件快保护}：过流、过欠压、过温（{\ttfamily NTC}）与堵转由 Stateflow 故障状态机管理；短路级过流则通过片内\textbf{模拟比较器 + 定时器 Break/Trip 引脚}实现 {\ttfamily < 100 ns} 硬件级直接封锁 6 路 PWM，即便 CPU 跑飞亦能保住功率器件。
+\end{enumerate}
+\section*{五、16 课全系列收官总览与后续高阶方向}
+至此，\textbf{PMSM FOC 16 课全流程白箱建模、验证与精讲总结已全部闭环}：
+
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{建模底座（M01–M08）}：覆盖机械、坐标变换、$d/q$ 电磁、三相本体封装、解耦电流环、抗饱和转速环、SVPWM 马鞍波调制器与三相开关逆变器，全部 15 个 {\ttfamily .slx} 模型均为纯基础块 {\ttfamily healthy} 状态。
+\item \textbf{高阶延伸路线}：{\fontspec{SimSun}①} 无位置传感器控制（SMO / 磁链观测器 / HFI + PLL）；{\fontspec{SimSun}②} 内置式电机 IPMSM（MTPA + 自动弱磁 FW + MTPV）；{\fontspec{SimSun}③} 非线性与先进控制（FCS-MPC、ADRC/ESO、PR 谐波抑制）；{\fontspec{SimSun}④} Embedded Coder 自动代码生成与 HIL / 对拖台架闭环标定。
+\end{itemize}
+
+\end{document}

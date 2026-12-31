@@ -1,0 +1,265 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=24mm, bottom=23mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 正文中文字体宋体（含伪粗体），西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+\linespread{1.18}\selectfont
+
+% 标题层级（严格遵循黑白激光打印报告规范）
+\ctexset{
+  section = {
+    format = \raggedright\zihao{4}\heiti,
+    beforeskip = 8pt,
+    afterskip = 3pt
+  },
+  subsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    beforeskip = 5pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉页脚（纯黑白简洁样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{-5}\songti PMSM FOC 16 课 Simulink 专项复盘与进阶原理总结合集}
+\fancyhead[R]{\zihao{-5}\songti 黑白打印正式版}
+\fancyfoot[C]{\zihao{-5} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+\begin{center}
+{\zihao{4}\heiti 第一篇（2026 年 12 月 15 日）}\\[3pt]
+{\zihao{3}\heiti 永磁同步电机矢量控制系统（PMSM FOC）建模分析与汇报答疑总结报告}
+\end{center}
+\vspace{1pt}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5} \textbf{整理日期}：2026 年 12 月 15 日 \\ \textbf{适用范围}：{\ttfamily PMSM\_FOC\_16Lessons\_Simulink} 工程复盘、技术评审与专项汇报备忘 \\ \textbf{关联文档}：PMSM\_FOC\_16Lessons\_Teaching.pptx、PMSM\_FOC\_16Lessons\_.md、pmsm\_params.m}}\vspace{4pt}
+\section*{一、工作进展与项目状态概览}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{远程仓库同步与演示文稿定稿}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 已拉取远程 17 页正式汇报版 PPT/PDF 与讲稿更新（提交 {\ttfamily 4067b9c}）；
+\item 已清除 {\ttfamily slides/PMSM\_FOC\_16Lessons\_Teaching.pptx} 全部 17 页底部备注栏文本，保持演示文稿画面与备注区整洁，独立讲稿继续保留于 {\ttfamily slides/} 目录。
+\end{itemize}
+\item \textbf{模型兼容性与工程整理}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 确认本地 MATLAB R2023b 通过 {\ttfamily set\_param(0, 'ErrorIfLoadNewModel', 'off')} 可无损加载并仿真全系列纯基础块 {\ttfamily .slx} 模型；
+\item 已清理根目录仿真缓存（{\ttfamily slprj/}、{\ttfamily *.slxc}）并更新 {\ttfamily .gitignore} 与 {\ttfamily README.md}。
+\end{itemize}
+\end{enumerate}
+\section*{二、核心技术专题总结}
+\subsection*{1. 四大子系统功能与闭环协同}
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{7.1cm}|}
+\hline
+\textbf{子系统} & \textbf{包含模块} & \textbf{系统定位} & \textbf{核心功能与信号流向} \\ \hline
+\textbf{控制器子系统} & M06 转速外环、M05 电流内环、M03 帕克逆变换 & 决策大脑 & 外环输出限幅转矩电流指令 $i_q^*$；内环以 1 ms 带宽跟踪 $(i_d^*=0, i_q^*)$ 并前馈解耦，输出 $(u_d^*, u_q^*)$；M03 还原为静止两相矢量 $(u_\alpha^*, u_\beta^*)$ \\ \hline
+\textbf{功率驱动子系统} & M07 SVPWM、M08 三相逆变器 & 能量放大与执行 & M07 通过零序注入马鞍波生成 10 kHz 七段式开关脉冲 $(S_a, S_b, S_c)$；M08 切分 311 V 直流母线，输出五电平三相端电压 $(u_a, u_b, u_c)$ \\ \hline
+\textbf{被控对象子系统} & M02 电磁模型、M01 机械转轴 & 机电能量转换本体 & M02 产生定子电流、电磁转矩 $T_e$ 与反电势；M01 在 $T_e - T_L$ 驱动下输出转速 $n$、机械角速度 $\omega_m$ 与转子电角度 $\theta_e$ \\ \hline
+\textbf{测量反馈子系统} & M04 克拉克与帕克正变换 & 状态感知与翻译 & 采集三相交流相电流 $(i_a, i_b, i_c)$ 与 $\theta_e$，转换为旋转坐标系直流反馈量 $(i_d, i_q)$，同步反馈 $n, \omega_e$ \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{2. Clarke 与 Park 变换的物理本质及应用环节}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为什么必须做两步变换}：
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{Clarke 变换（$abc \to \alpha\beta$）}：星形无中线三相绕组满足 $i_a+i_b+i_c=0$，实际仅 2 个独立自由度；Clarke 变换消除冗余、化 $120^\circ$ 斜交为正交两相，本项目采用 $2/3$ 等幅值缩放使矢量幅值等于相电流峰值。
+\item \textbf{Park 变换（$\alpha\beta \to dq$）}：普通 PI 跟踪静止交流电必然存在幅值衰减与相位滞后；坐上随转子以 $\theta_e$ 同步旋转的 $dq$ 坐标系后，交流电转化为平稳直流，PI 可实现零静差跟踪，且励磁（$i_d$）与转矩（$i_q$）彻底分家（$i_d^*=0 \Rightarrow T_e = K_t i_q$）。
+\end{enumerate}
+\item \textbf{哪些步骤需要变换}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{实际控制闭环（2 处必做 + 1 处内置）}：{\fontspec{SimSun}①} 反馈侧 M04 做 {\ttfamily Clarke + Park} 正变换（$i_{abc} \to i_{dq}$）；{\fontspec{SimSun}②} 前向侧 M03 仅做 {\ttfamily Park 逆变换}（$u_{dq}^* \to u_{\alpha\beta}^*$）；{\fontspec{SimSun}③} M07 零序马鞍波法内部入口隐式做一次 {\ttfamily Clarke 逆变换} 生成三相参考波。转速环 M06、逆变器 M08 与机械模型 M01 均不涉及坐标变换。
+\item \textbf{Simulink 白箱电机内部（仿真专用）}：{\ttfamily PMSM\_3Phase\_Plant} 为对外呈现真实三相端口，在入口包了一层 {\ttfamily Clarke + Park}（$u_{abc}\to u_{dq}$），出口包了一层 {\ttfamily InvPark + InvClarke}（$i_{dq}\to i_{abc}$）。
+\end{itemize}
+\end{itemize}
+\subsection*{3. 边界条件与约束条件梳理}
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{7.2cm}|>{\raggedright\arraybackslash}p{5.3cm}|}
+\hline
+\textbf{类别} & \textbf{具体边界 / 约束内容} & \textbf{对应模块 / 量化值} \\ \hline
+\textbf{物理与硬件硬约束} & 转矩电流限幅、SVPWM 线性内切圆电压上限、星形浮地无零序、桥臂开关互补禁直通、同步运行无异步起动转矩 & $|i_q^*| \le 15\ \mathrm{A}$；$U_{\max} = U_{\mathrm{dc}}/\sqrt{3} \approx 179.56\ \mathrm{V}$；$i_a+i_b+i_c=0$；$\omega_e = p_n\omega_m$ \\ \hline
+\textbf{控制与稳定性约束} & 表贴式 $i_d^*=0$ 策略；电流环带宽受开关频率约束；内外环 5 倍以上频带分离；限幅配套抗积分饱和 & $\omega_{cc}=1000\ \mathrm{rad/s}$；$\omega_{cs}=200\ \mathrm{rad/s}$（$\omega_{cs}\le \omega_{cc}/5$）；$K_b = 40$ \\ \hline
+\textbf{模型假设与适用边界} & 表贴式 $L_d=L_q$、线性常参数磁路（暂不计饱和/铁损/温漂/退磁）；刚性轴线性黏性摩擦；连续域理想无死区开关与理想位置反馈 & 在 L08/L10/L12/L13/L16 拓展实验中专门量化了突破这些边界后的系统表现 \\ \hline
+\textbf{初值与数值求解约束} & 全部积分器初值均为 0；外部输入为 $U_{\mathrm{dc}}, T_L(t), n^*(t)$；变步长 {\ttfamily ode45} 最大步长须 $\le$ 最快动态/开关周期的 $1/20\sim 1/50$ & 机械级 $1\ \mathrm{ms}$、电气级 $0.1\ \mathrm{ms}$、双闭环 $50\ \mu\mathrm{s}$、10 kHz 开关级 $2\sim 5\ \mu\mathrm{s}$ \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\subsection*{4. 扰动建模与转速传感器边界说明}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{已显式建模的 3 类扰动}：
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{外部负载转矩扰动 $T_L(t)$}：主模型全流程通过 {\ttfamily Load\_Torque\_TL} 阶跃显式施加（标称 $2\ \mathrm{N\cdot m}$，压测 $4\ \mathrm{N\cdot m}$）；
+\item \textbf{内部反电势与轴间交叉耦合扰动}：M02 显式建模、M05 前馈解耦精准抵消；
+\item \textbf{非理想与极端工况扰动}：10 kHz PWM 开关纹波（主模型）；母线欠压 $-29\%$（$220\ \mathrm{V}$）、高温电阻 $+50\%$、电感失配 $-25\%$、$3J/5J$ 惯量突变、编码器零位偏角 $30^\circ/60^\circ$ 及 $3\ \mu\mathrm{s}$ 硬件死区畸变（拓展压测脚本）。
+\end{enumerate}
+\item \textbf{当前主模型未纳入的微扰与编码器边界}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 主模型采用\textbf{理想连续转速与电角度反馈}，未建实体编码器（码盘量化分辨率、M/T 测速算法与低通滤波滞后），亦未叠加 ADC 白噪声、齿槽转矩脉动及 100 Hz 母线纹波；后续向离散实机迁移时可在反馈支路直接串入量化与测速滤波模块，并将滤波时间常数 $T_f$ 并入转速环小惯性时间常数 $T_{\Sigma n}$。
+\end{itemize}
+\end{itemize}
+\subsection*{5. 子模型有效性验证方法（以 M01、M02 为例）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{M01 机械动力学模型（L02）}：脱离电磁模型，施加理想阶跃转矩 $T_e = 2\ \mathrm{N\cdot m}$ 与 $T_L = 1\ \mathrm{N\cdot m}$。
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 核对 $1\tau_m = 0.125\ \mathrm{s}$ 处转速：理论值 $158.03\ \mathrm{rad/s}$ vs 仿真值 {\ttfamily 158.03 rad/s}（误差 {\ttfamily 0.00\%}）；
+\item 核对空载稳态 $250\ \mathrm{rad/s}$、带载跌落 $50\%$ 及任意时刻 $\omega_e / \omega_m \equiv 4$。
+\end{itemize}
+\item \textbf{M02 直交轴电磁模型（L06）}：锁定恒速 $1000\ \mathrm{r/min}$（$\omega_e = 418.88\ \mathrm{rad/s}$）剥离机械惯量，执行\textbf{三阶段阶跃打靶}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 阶段 1（$u_q = 73.30\ \mathrm{V}, u_d = 0$）：验证反电势平衡，稳态 {\ttfamily id = 0.000 A, iq = 0.000 A}；
+\item 阶段 2（$u_q = 83.30\ \mathrm{V}, u_d = 0$）：验证交叉耦合，仿真 {\ttfamily id = 1.698 A, iq = 1.376 A} 与手算解析解 {\ttfamily 1.700 / 1.373 A} 精确吻合；
+\item 阶段 3（补入 $u_d = -12.38\ \mathrm{V}$）：验证解耦后 {\ttfamily id = -0.003 A} 归零、{\ttfamily iq = 3.478 A}、{\ttfamily Te = 3.652 N·m} 严格满足 $K_t i_q$。
+\end{itemize}
+\item \textbf{其余模块通用验证}：M03/M04 正逆串联重构误差 $10^{-16}\sim 10^{-15}\ \mathrm{A}$；M07/M08 接定子 $RL$ 负载核对五电平台阶与 50 Hz 基波幅值 $U/|Z|$（误差 $0.01\%$）；三相封装前后与双闭环跨级对标对齐至 $10^{-13}$。
+\end{enumerate}
+\subsection*{6. Simulink 步长设置速查}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{设置路径}：{\ttfamily 建模 (Modeling) $\rightarrow$ 模型设置 (Model Settings, Ctrl+E) $\rightarrow$ 求解器 (Solver) $\rightarrow$ 求解器详细信息 (Solver details)} 修改 {\ttfamily Max step size} 与 {\ttfamily Relative tolerance}；或通过 {\ttfamily set\_param(model, 'MaxStep', '5e-6', 'RelTol', '1e-5')} 命令行一键配置。
+\item \textbf{工程准则}：避免长期留用 {\ttfamily auto}；按最快动态或开关周期的 $1/20\sim 1/50$ 选取，并以“步长减半后波形不再变化”作为数值收敛判据。
+\end{itemize}
+\section*{三、专项汇报高频质询模拟问答（速查备忘）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{为何不用现成工具箱黑箱而自建纯基础块白箱？}\\机理全透明、故障可精准溯源、零高价工具箱依赖、跨版本通用，且控制器模块与嵌入式 C 代码天然一一对应。
+\item \textbf{连续域 {\ttfamily ode45} 离嵌入式真机代码还有多远？}\\需补齐 4 步改造：双速离散化（10 kHz / 1 kHz）$\rightarrow$ ADC 载波波峰波谷采样对齐 $\rightarrow$ 反帕克 $1.5\,T_s$ 角度超前补偿 $\rightarrow$ 死区补偿与硬件过流封波保护。
+\item \textbf{为何 220 V 欠压时转速不变且转矩纹波反而更小？}\\1000 r/min 仅需约 80 V 相电压，未触碰 220 V 对应的 127 V 内切圆上限，且 SVPWM 已按实时 $U_{\mathrm{dc}}$ 归一化，故宏观动态重合；母线越低电感瞬时压差越小，开关电流与转矩纹波由 $0.327\ \mathrm{N\cdot m}$ 降至 $0.247\ \mathrm{N\cdot m}$。
+\item \textbf{M05 单轴独立限幅（正方形）会不会超出 SVPWM 圆形内切圆？}\\标称工况不会越界，但极端满载高速下可能越界进入过调制区；量产与弱磁工况需升级为圆形矢量限幅（L12 拓展实验已采用）。
+\item \textbf{换内置式电机（IPMSM）或高速弱磁是否要重构框架？}\\无需重构，底层 90\% 复用：仅需设 $L_d \neq L_q$（转矩方程已含磁阻转矩项）、前级加 MTPA 分配模块、高速区加电压外环输出负 $i_d^*$ 弱磁。
+\item \textbf{参数漂移后，电流环前馈解耦会不会起反作用？}\\不会失稳。L10 实测电感 $-25\%$、磁链 $-10\%$ 失配下，前馈仍将启动冲击从 $-4.76\ \mathrm{A}$ 削减 $89\%$ 至 $+0.51\ \mathrm{A}$，且稳态误差由积分器归零。
+\item \textbf{若设备严禁 10.3\% 启动超调怎么办？}\\可改为 IP 控制器（L11 实测超调压至 $0.00\%$ 且不牺牲抗扰），或加斜坡/S 曲线指令柔化（L12 40 ms 斜坡将反转超调由 $19.7\%$ 降至 $13.4\%$）。
+\item \textbf{是否做过第三方基准交叉验证？}\\全套参数与架构直接对标袁雷教材随书模型并在报告中逐项比对；后续实机台架数据可导入 SDI 做“仿真-实测”闭环标定。
+\item \textbf{换一台新电机复用这套模型的改造成本高吗？}\\极低。全模型零硬编码，仅需修改 {\ttfamily pmsm\_params.m} 顶部物理铭牌参数，脚本自动重算 $K_t$ 与双闭环 PI 参数即可直接运行。
+\end{enumerate}
+
+\newpage
+
+\begin{center}
+{\zihao{4}\heiti 第二篇（2026 年 12 月 16 日）}\\[3pt]
+{\zihao{3}\heiti 永磁同步电机矢量控制（PMSM FOC）进阶原理、硬件测量与模型精讲总结报告}
+\end{center}
+\vspace{1pt}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5} \textbf{整理日期}：2026 年 12 月 16 日 \\ \textbf{适用范围}：{\ttfamily PMSM\_FOC\_16Lessons\_Simulink} 深度学习笔记、硬件落地衔接与模型精讲复盘 \\ \textbf{前序报告}：PMSM\_FOC\_建模分析与汇报答疑总结.md}}\vspace{4pt}
+\section*{一、基于 16 课底座的 6 大工程扩展方向}
+本项目 16 课构建了“有感、表贴式、连续域双闭环开关级 FOC”标准白箱底座（M01–M08）。因模块边界清晰，后续可按工程需求模块化叠加：
+
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{嵌入式硬件量产落地}：双速离散化（电流环 10 kHz / 转速环 1 kHz）、ADC 载波波峰波谷触发采样、反帕克 $1.5\,T_s$ 角度超前补偿、圆形电压矢量限幅、死区补偿、Stateflow 保护状态机与代码生成（SIL/PIL/HIL）。
+\item \textbf{无位置传感器控制}：中高速采用滑模观测器（SMO）/ 磁链观测器 / EKF + 锁相环（PLL）；零低速采用预定位 + I/F 强拖或高频电压注入（HFI）。
+\item \textbf{电机本体深化与高速扩速}：内置式电机（IPMSM，$L_d \neq L_q$）叠加 MTPA（最大转矩电流比）、电压外环自动弱磁（FW）与 MTPV，以及磁饱和电感查表、铁损、齿槽转矩与热网络模型。
+\item \textbf{先进控制与抗扰升级}：三闭环位置伺服（加前馈与 S 曲线）、负载转矩观测器前馈（ESO/DOB）、6 次谐波抑制（PR）、自抗扰（ADRC）与模型预测控制（MPC）。
+\item \textbf{功率调制优化与参数自学习}：五段式不连续调制（DPWM，降开关损耗 33\%）、静止/在线参数与惯量辨识。
+\item \textbf{跨物理场系统级联合仿真}：将该电驱作为标准执行器与下游弹性轴系、多体机构或流体/液压/离心泵负载耦合。
+\end{enumerate}
+\section*{二、电机物理量测量与 ADC 采样硬件全链路}
+\subsection*{1. 本项目三相电流幅值与硬件量程}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item 空载稳态（1000 r/min）：约 {\ttfamily 0.85 A}；额定带载（$2\ \mathrm{N\cdot m}$）：约 \textbf{{\ttfamily 2.72 A}}；双倍重载（$4\ \mathrm{N\cdot m}$）：约 \textbf{{\ttfamily 5.0 A}}；动态加减速限幅峰值：\textbf{{\ttfamily $\pm$15 A}}；
+\item 工程硬件满量程通常留 1.3～1.5 倍余量，设计在 \textbf{{\ttfamily $\pm$20 A $\sim$ $\pm$25 A}}。
+\end{itemize}
+\subsection*{2. 三相电流采样与 ADC 转换链路}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{传感}：下桥臂/相线精密采样电阻（如 $R_{\mathrm{shunt}}=10\ \mathrm{m}\Omega$）或霍尔电流传感器，将电流转为毫伏级小电压；
+\item \textbf{运放调理 + 抗混叠滤波}：差分放大 $G_{\mathrm{op}}$ 并叠加中点偏置 $V_{\mathrm{ref}}/2 = 1.65\ \mathrm{V}$，将正负交变电流映射到 $0\sim 3.3\ \mathrm{V}$ 单极性区间，经 RC 低通滤除开关毛刺；
+\item \textbf{PWM 同步触发采样（关键）}：由定时器在 \textbf{SVPWM 零矢量（{\ttfamily 000}/{\ttfamily 111}）正中时刻}硬件自动触发 12 位 SAR ADC——既避开 IGBT 开关毛刺（且保证下桥臂三下管全导通），又利用奇对称锯齿纹波中点精确采得周期平均电流；
+\item \textbf{零漂校准与物理还原}：开机零电流时多次采样求平均记录 {\ttfamily ADC\_Offset}，运行中按式还原安培值：
+\[I_{\mathrm{phase}} = (\text{ADC\_Raw} - \text{ADC\_Offset}) \times \frac{3.3 / 4096}{R_{\mathrm{shunt}} \cdot G_{\mathrm{op}}}\]
+\end{enumerate}
+\subsection*{3. 其他物理量的真实工程测量方案}
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{2.7cm}|>{\raggedright\arraybackslash}p{6.6cm}|>{\raggedright\arraybackslash}p{3.2cm}|>{\centering\arraybackslash}p{2.5cm}|}
+\hline
+\textbf{物理量} & \textbf{量产电驱获取方式} & \textbf{进 MCU 接口} & \textbf{是否需实体传感器} \\ \hline
+\textbf{位置 $\theta_e$ 与转速 $n$} & 光电编码器 / 绝对磁编 / 旋变（或无感观测）；由位置经 M/T 法或 PLL 算转速 & QEP 硬件计数 / SPI / RDC 解码 & 有感必须 / 无感可省 \\ \hline
+\textbf{电磁转矩 $T_e$} & 运行时由 $i_d, i_q$ 软件实时估算（$K_t i_q$）；仅实验室台架串联应变片扭矩仪实测 & 软件内部计算 / 扭矩仪模拟量 & \textbf{运行时不需要} \\ \hline
+\textbf{直流母线电压 $U_{\mathrm{dc}}$} & 电阻分压（高压加隔离运放），供 SVPWM 归一化与过欠压保护 & 1 路 ADC & \textbf{必须} \\ \hline
+\textbf{绕组/器件温度} & NTC / PT100 分压，用于过温降额与参数补偿 & 低速 ADC & 常测 \\ \hline
+\end{tabular}
+\end{center}
+\vspace{1pt}
+\section*{三、双闭环控制第一性原理与工程进阶要点}
+\subsection*{1. 为什么必须有电流内环？（并非直流电机就只需单转速环）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{限流防炸管 + 最大转矩起动}：起动/堵转时反电势为 0，单转速环满压输出 $179.5\ \mathrm{V}$ 在 $2.875\ \Omega$ 上会产生 $62\ \mathrm{A}$ 毁灭性冲击；加电流环配合 $\pm 15\ \mathrm{A}$ 限幅，既保硬件又实现最大允许转矩极速起动。
+\item \textbf{强制锁定 $i_d = 0$ 正交解耦}：PMSM 无机械电刷，无电流内环约束时高速交叉耦合会激发大量寄生 $i_d$，导致铜耗激增、效率暴跌。
+\item \textbf{快环护慢环}：1 ms 电流内环在扰动传导至机械转轴前就地消化母线波动、阻漂与反电势变化，并将二阶耦合对象降阶为理想转矩源。
+\end{enumerate}
+\subsection*{2. 电流环与转速环 PI 输入输出的物理因果链}
+\[\text{电压 }(u_d, u_q) \xrightarrow{\;\text{电磁 M02}\;} \text{电流 }(i_d, i_q)\Rightarrow T_e = K_t i_q \xrightarrow{\;\text{机械 M01}\;} \text{转速 }\omega_m\,(n)\]
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{电流环 PI}：控电流误差 $(i_d^*-i_d,\ i_q^*-i_q)$ $\rightarrow$ 输出上游驱动因 \textbf{电压 $(u_d^*, u_q^*)$}（$K_p$ 单位 $\mathrm{V/A}$）；
+\item \textbf{转速环 PI}：控转速误差 $(n^*-n)$ $\rightarrow$ 输出上游驱动因 \textbf{交轴电流 $i_q^*$}（等价于转矩指令 $T_e^* = K_t i_q^*$，$K_{p\omega}$ 单位 $\mathrm{A/(rad/s)}$）。
+\end{itemize}
+\subsection*{3. 双闭环 6 条核心工程经验}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{带宽天花板}：电流环受 $1.5\,T_s$ 数字延迟制约，带宽一般 $\le f_{\mathrm{sw}}/(10\sim 20)$；转速环须比内环慢 5～10 倍且远离机械一阶扭振频率（必要时加陷波器）。
+\item \textbf{极高速解耦升级}：低载波比高速下可改用指令电流前馈或\textbf{复矢量电流调节器}。
+\item \textbf{电压限幅策略}：单轴正方形限幅 $\rightarrow$ 等比圆形限幅 $\rightarrow$ 高速弱磁 \textbf{$d$ 轴优先圆形限幅}。
+\item \textbf{消除转速超调}：改型 \textbf{IP 控制器}（消除分子零点，L11 实测 0.00\% 超调）、二自由度斜坡柔化、负载转矩观测器前馈（ESO）。
+\item \textbf{抗饱和实现}：积分钳位（M05）、条件积分（MCU 最省算力）、反计算抗饱和（M06，大惯量动态最平滑）。
+\item \textbf{无模型盲调口诀}：先断外环调内环，先 P 后 I（调 $K_p$ 至微振退回 50\%～60\%，再加 $K_i$），内环稳后再合外环。
+\end{itemize}
+\section*{四、仿真收敛判别、验证技巧与物理实验对应}
+\subsection*{1. 收敛与发散的正确认识}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{发散 $\neq$ 建模不准}：在物理上本该失稳的边界（如相序接反、频带冲突 $\omega_{cs}=800$），高保真模型\textbf{必须如实发散或振荡}；只有“物理上该稳却算炸了”才是模型符号/单位错、参数越界或数值步长过大。
+\item \textbf{两层收敛判别}：
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{动态收敛}：波动包络衰减至允许误差带（注意识别顶死限幅上下沿反复撞击的\textbf{“限幅假收敛”}，本质仍是失稳）；
+\item \textbf{数值收敛}：{\ttfamily MaxStep} 减半或切换 {\ttfamily ode23tb}/{\ttfamily ode15s} 后曲线重合。
+\end{enumerate}
+\end{itemize}
+\subsection*{2. 8 条实用仿真验证技巧}
+特例退化法（令 $\omega_e=0$ 或 $u_q=\omega_e\psi_f$ 对标解析解）、\textbf{能量与功率守恒核算}（专抓漏乘 $2/3$ 或 $3/2$）、正逆互验与零和监测（$i_a+i_b+i_c\equiv 0$）、步长减半 + 换求解器、跨层级同图叠画、破坏性反向测试、脚本自动化回归断言、SDI 版本 Compare。
+
+\subsection*{3. 全系列 8 个子模型的实际物理实验验证手段}
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{物理硬件级}：M01 用自由滑行减速（Coast-down）测 $\tau_m=J/B$；M02/电机用 LCR 电桥、对拖空转测反电势 $\psi_f$ 与扭矩仪测 $K_t$；M08 接三相 $RL$ 假负载用高压差分探头 + 电流探头实测五电平与基波。
+\item \textbf{数字控制级}：M07 低压烧录 MCU 用逻辑分析仪抓 6 路 PWM + DAC 打出马鞍波；M03/M04 用 PIL 逐点核对浮点/定点精度；M05 用\textbf{机械堵转小阶跃}测 1 ms 响应 + 恒速对拖测前馈解耦；M06 在对拖测功机测起动、突载与四象限；整机遵循 \textbf{先 HIL 硬件在环 $\rightarrow$ 后物理对拖台架标定}。
+\end{itemize}
+\section*{五、逐模型精讲与核心机理答疑（L03–L08）}
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{L03 与 L04（旋转磁场与 Clarke 变换）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item L03（{\ttfamily SpaceVector\_Synthesis}）验证三相对称 $2.0\ \mathrm{A}$ 交流合成恒幅圆形旋转磁场（$|\vec{i}_s|\equiv 2.0000\ \mathrm{A}$）及 $\delta=90^\circ$ 最大正交转矩（$+2.1000\ \mathrm{N\cdot m}$）；
+\item L04 正式封装 Clarke 正/逆变换，正逆串联闭环重构误差 \textbf{{\ttfamily 1.11$\times$10$^{-15}$ A}}，且 $i_\alpha$ 与 $i_a$ 严格重合、$i_\beta$ 正交滞后 $90^\circ$。
+\end{itemize}
+\item \textbf{L05（Park 变换）、拆成两步的原因与 {\ttfamily mod 2$\pi$} 的意义}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item L05 验证同步旋转变换将 $50\ \mathrm{Hz}$ 正交交流转为平稳直流（$i_d=0.000000\ \mathrm{A},\ i_q=2.000000\ \mathrm{A}$），反 Park 重构误差 \textbf{{\ttfamily 4.44$\times$10$^{-16}$ A}}；
+\item \textbf{为何不合并 Clarke + Park 为一个矩阵}：{\fontspec{SimSun}①} 省单片机三角函数算力（6 次降为 2 次且与反 Park 共用）；{\fontspec{SimSun}②} 前向需停在 $\alpha\beta$ 喂给 SVPWM；{\fontspec{SimSun}③} 无感观测器必须在 $\alpha\beta$ 平面先估出 $\hat{\theta}_e$；{\fontspec{SimSun}④} 故障彻底隔离（$\alpha\beta$ 异常查电流采样，$dq$ 异常查编码器角度）；
+\item \textbf{{\ttfamily mod 2$\pi$} 锯齿波意义}：不取余是一条无限上升的斜直线，取模限制在 $[0, 2\pi)$ 可防长时间运行数值溢出与精度丢失、还原真实传感器锯齿波形态并适配查表法。
+\end{itemize}
+\item \textbf{L06（M02 电磁模型）三阶段阶跃数值溯源}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item $1000\ \mathrm{r/min}$ 下 $\omega_e = 418.88\ \mathrm{rad/s}$，反电势 $E_0 = \omega_e\psi_f = \mathbf{73.30\ \mathrm{V}}$；
+\item 阶段二 $u_q = 73.30 + 10.00 = \mathbf{83.30\ \mathrm{V}}$（人为多加 {\ttfamily 10 V} 有效压差，理论无耦合电流 $10/2.875 = 3.478\ \mathrm{A}$，但未解耦时被压制至 {\ttfamily 1.376 A} 且串扰 {\ttfamily id=1.698 A}）；
+\item 阶段三按 $i_d=0$ 反算手动解耦电压 $u_d = -\omega_e L_q i_q = -418.88\times 0.0085\times 3.478 = \mathbf{-12.38\ \mathrm{V}}$，抵消串扰后 $i_d$ 归零、$i_q$ 跃升 2.5 倍至 {\ttfamily 3.478 A}。
+\end{itemize}
+\item \textbf{L07 与 L08（机电耦合、三相封装与功率效率核算）}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item L07 闭合 M02+M01，验证 $u_q=60\ \mathrm{V}$ 自启冲击峰 {\ttfamily 12.13 A}、空载 {\ttfamily 772.2 r/min}、带载跌速 {\ttfamily 659.6 r/min} 及主动短路制动（{\ttfamily 9.1 ms} 急刹）、5J 惯量冲击（{\ttfamily 16.45 A}）、负 $u_d$ 弱磁扩速（{\ttfamily +73.6\%}）；
+\item L08 外包坐标变换与 L07 对齐至 {\ttfamily 10$^{-13}$}，并完成带载稳态功率对账：$P_{\mathrm{in}} = 218.82\ \mathrm{W} \equiv P_{\mathrm{cu}}(42.50\ \mathrm{W}) + P_{\mathrm{fric}}(38.17\ \mathrm{W}) + P_{\mathrm{out}}(138.15\ \mathrm{W})$；对比证明 $i_d=0$ 将电气效率从 \textbf{{\ttfamily 80.6\%}} 提至 \textbf{{\ttfamily 87.4\%}}（总效率 {\ttfamily 63.1\% $\rightarrow$ 68.5\%}）。
+\end{itemize}
+\item \textbf{50 Hz 市电直启失败机理与初始转子 N 极定位}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \textbf{无法工频直启}：$50\ \mathrm{Hz}$ 下定子磁场瞬间以 $750\ \mathrm{r/min}$ 狂奔，静止转子因惯量跟不上，每 $10\ \mathrm{ms}$ 被扫过一次导致转矩正反交变、平均转矩为 0（L08 实测原地颤抖、堵转过流 {\ttfamily 16.98 A}），且 PMSM 无异步鼠笼导条；主流起动须靠 FOC 从 {\ttfamily 0 Hz} 同步变频、$i_d^*=0$ 与 $i_q^*$ 顶限幅（{\ttfamily +15 A}）正交拉起；
+\item \textbf{上电未知 N 极方向的 4 种定位法}：{\fontspec{SimSun}①} 通直流强拖吸合预定位（增量编/无感常用）；{\fontspec{SimSun}②} 绝对式磁编/旋变 + 出厂零位偏置标定（开机纹丝不动，新能源车主流）；{\fontspec{SimSun}③} 增量编 + 3 颗霍尔开关粗定位；{\fontspec{SimSun}④} 无感高频脉冲注入初始位置检测（IPD，转子不动辨 N/S 极）。
+\end{itemize}
+\end{enumerate}
+
+\end{document}
