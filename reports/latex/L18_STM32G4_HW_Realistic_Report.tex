@@ -1,0 +1,148 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=23mm, right=21mm, top=21mm, bottom=20mm, headheight=14pt, headsep=6mm, footskip=9mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 正文中文字体宋体（含粗体支持），西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+\linespread{1.15}\selectfont
+
+% 标题层级（严格遵循黑白激光打印报告规范）
+\ctexset{
+  section = {
+    format = \raggedright\zihao{4}\heiti,
+    beforeskip = 9pt,
+    afterskip = 3pt
+  },
+  subsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    beforeskip = 6pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉页脚（纯黑白简洁样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{-5}\songti E2（第 18 课）：STM32G4 硬件外设逼真化建模与补偿验证报告}
+\fancyhead[R]{\zihao{-5}\songti 2027 年 1 月 1 日}
+\fancyfoot[C]{\zihao{-5} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+
+\begin{center}
+{\zihao{3}\heiti E2（第 18 课）：面向 STM32G4 的硬件外设逼真化建模与补偿验证报告}
+\end{center}
+\vspace{2pt}
+
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5}
+\textbf{硬件仿真目标}：STM32G4 12 位 SAR ADC（$\pm 20\text{ A}$）、逆变器 $3\ \mu\text{s}$ 硬件死区与软件补偿、12 位编码器 M 法测速 \\
+\textbf{核心模型与脚本}：\texttt{L18\_STM32G4\_HW\_Realistic.slx}（0 个 \texttt{Fcn} 块）、\texttt{pmsm\_params\_e2\_hw.m}、\texttt{run\_L18\_experiments.m}、\texttt{run\_L18\_deep\_experiments.m} \\
+\textbf{阶段定位}：工程化第二阶段（E2），在 E1 双速离散 \texttt{single} 基础上装入真实板级非理想外设并验证工程补偿算法
+}}\vspace{4pt}
+
+\section{E2 硬件外设逼真化架构与三大新增模块}
+
+在 E1（\texttt{L17}）完成控制器双速离散 \texttt{single} 化后，传感反馈与功率开关仍处于理想状态。E2 在不改动 \texttt{L17} 原模型的前提下，克隆扩展出 \texttt{L18\_STM32G4\_HW\_Realistic.slx}，精准嵌入三大板级非理想外设及对应软件补偿（均配独立开关，如图 1 所示）：
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{L18_STM32G4_HW_Architecture.pdf}
+\caption{E2（\texttt{L18\_STM32G4\_HW\_Realistic}）双域硬件逼真化架构图（紧裁矢量框图）}
+\end{figure}
+
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}
+\item \textbf{12 位 SAR ADC 电流采样链路（\texttt{ADC\_12bit\_Chain}）}：量程取 $\pm 20\text{ A}$（相对 $15\text{ A}$ 限流留 $1.33\times$ 余量），量化分辨率 $\Delta I_{\mathrm{LSB}} = 40/4096 \approx \mathbf{9.77\text{ mA/LSB}}$；叠加 $\pm 35\text{ mA}$ 采样噪声与运放静态零漂（默认 $+0.20/-0.10/-0.10\text{ A}$），并设置开机零漂校准开关 \texttt{en\_adc\_cal}。
+\item \textbf{$3\ \mu\text{s}$ 硬件死区效应与极性斜坡补偿（\texttt{Deadtime\_Plant\_Distortion} + \texttt{Deadtime\_\allowbreak Compensator}）}：物理侧按 $\Delta V_{\mathrm{dead}} = \frac{T_d}{T_s}U_{\mathrm{dc}} = \mathbf{9.33\text{ V}}$ 施加与相电流极性相反的压降并扣除共模均值；控制侧在反 Park 后按 $\Delta u_x = k_{\mathrm{dt}} \cdot 9.33 \cdot \operatorname{sat}_{[-1,1]}(\hat{i}_x / I_{\mathrm{comp\_band}})$ 经 Clarke 变换叠加补偿电压，过零点采用线性斜坡带防噪声抖振。
+\item \textbf{12 位编码器量化与 1 kHz M 法测速（\texttt{Encoder\_12bit\_Speed}）}：模拟 4096 线编码器（机械角步长 $0.088^\circ$），在 $1\text{ kHz}$ 慢中断执行差分测速 $\hat{n}[k] = \frac{\Delta\theta_m}{T_{s,\mathrm{spd}}}\frac{30}{\pi}$，单脉冲量化台阶高达 \textbf{14.65 r/min}；配套可调截止频率的一阶离散低通滤波器（LPF）。
+\end{enumerate}
+
+\newpage
+\section{主验证实验结果与波形剖析（三组硬件开关对比）}
+
+运行 \texttt{run\_L18\_experiments.m} 完成三组硬件逼真化主实验，波形如图 2，量化指标见表 1。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{L18_STM32G4_HW_Experiments.png}
+\caption{E2（\texttt{L18}）三组主验证实验对比：（a）200 rpm 死区补偿；（b）12 位 ADC 零漂校准；（c）12 位编码器测速滤波}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{E2（L18）三大硬件非理想模块开启补偿/校准/滤波前后的定量验收表}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.3cm}|>{\centering\arraybackslash}p{3.4cm}|>{\centering\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{3.4cm}|}
+\hline
+\textbf{实验项目} & \textbf{关闭 / 未处理} & \textbf{开启补偿 / 校准 / 滤波} & \textbf{核心改善结论} \\ \hline
+实验 A：200 rpm + $3\ \mu\text{s}$ 死区 & THD = \textbf{15.30\%} / 转矩 pp $0.409\text{ N}\cdot\text{m}$ & THD = \textbf{8.97\%} / 转矩 pp \textbf{0.311 N$\cdot$m} & 显著改善过零平顶与削顶畸变 \\ \hline
+实验 B：12 位 ADC 零漂 $+0.20\text{ A}$ & 低频转矩脉动 \textbf{0.509 N$\cdot$m} & 低频转矩脉动 \textbf{0.078 N$\cdot$m} & $66.7\text{ Hz}$ 1 倍电频脉动骤降 \textbf{6.5 倍} \\ \hline
+实验 C：12 位编码器 1 kHz 测速 & 峰峰值 \textbf{29.30 r/min}（$\sigma=7.18$） & 峰峰值 \textbf{15.15 r/min}（$\sigma=3.16$） & 抹平 $14.65\text{ r/min}$ 阶梯跳变 \\ \hline
+\end{tabular}
+\end{table}
+
+\section{三大深度工程专题剖析与专项小实验}
+
+针对图 2 中暴露的残余畸变、零漂频谱机理与滤波滞后代价，通过 \texttt{run\_L18\_deep\_experiments.m} 开展了三组深度实验，系统揭示量产调试中的核心权衡规律：
+
+\subsection{专题 1：为何开启死区补偿后 THD 仍有 8.97\%？——斜坡带宽度的 U 型最优点}
+\textbf{原因剖析}：图 2(a) 中软件补偿过零斜坡带默认设为 $I_{\mathrm{comp\_band}} = 0.15\text{ A}$，远宽于物理续流管过渡带（$0.05\text{ A}$），导致电流在 $\pm 0.15\text{ A}$ 区间内补偿电压严重不足，在过零处残余一小段平顶。
+
+\textbf{小实验验证}（图 3）：固定 $200\text{ r/min}$、$1.0\text{ N}\cdot\text{m}$ 负载，扫描斜坡带宽度：
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item 补偿 OFF：THD = \textbf{15.30\%}；斜坡带 $0.15\text{ A}$：THD = \textbf{8.97\%}；
+\item \textbf{斜坡带 $0.05\text{ A}$（精准匹配物理过渡带）}：THD 暴降至 \textbf{2.60\%}（比未补偿低 \textbf{5.9 倍}！），波形饱满正弦；
+\item \textbf{极窄带 $0.01\text{ A}$（小于 $\pm 35\text{ mA}$ ADC 噪声）}：过零点被噪声打得反复正负横跳，THD 反而反弹至 \textbf{4.39\%}（见图 3b 放大抖振）。
+\end{itemize}
+\textbf{工程结论}：斜坡带必须略大于 ADC 噪声水平且贴近物理过渡带；更进阶的量产方案是直接用无噪声的\textbf{重构指令电流 $i_{a,b,c}^*$} 判断极性，彻底摆脱 ADC 噪声制约。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{L18_Q1_DeadtimeBand.png}
+\caption{专题 1 小实验：死区补偿过零斜坡带宽度对 200 rpm 相电流 THD 的 U 型影响规律}
+\end{figure}
+
+\subsection{专题 2：静态零漂为何变成 66.7 Hz 转矩脉动？三相对称零漂会怎样？}
+\textbf{数学揭秘}：设三相电流存在静态直流偏置 $(\Delta i_a, \Delta i_b, \Delta i_c)$。经 Clarke 变换后在 $\alpha\beta$ 平面变为固定常矢量 $(\Delta i_\alpha, \Delta i_\beta)$，再乘以以 $\omega_e$ 旋转的 Park 矩阵，固定矢量在旋转 $dq$ 坐标系里立刻变成以 \textbf{1 倍电频率 $f_e = p_n n/60$} 旋转的正弦交流干扰（$1000\text{ r/min}$ 时 $f_e = 66.7\text{ Hz}$）；电流环误以为真实电流在波动并反向抵消，反而在真实电机轴上激发出 $66.7\text{ Hz}$ 剧烈转矩脉动！若转速翻倍至 $2000\text{ r/min}$，脉动频率同步翻倍至 $133.3\text{ Hz}$，幅值仍正比于偏置大小。若两相运放存在\textbf{增益比例不对称}（如差 $5\%$），乘以 $\sin(\omega_e t)$ 后会产生 $\sin^2$ 项，激发 \textbf{2 倍电频率（$2f_e$）}脉动。
+
+\textbf{小实验验证}（图 4）：若三相零漂完全对称（$+0.2/+0.2/+0.2\text{ A}$），因 Clarke 矩阵满足 $1-0.5-0.5=0$ 与 $1-1=0$，共模偏置被天然抵消，图 4(b) 中 $66.7\text{ Hz}$ 尖峰彻底消失！但总转矩波动仍留有 $0.181\text{ N}\cdot\text{m}$ 的 \textbf{3 倍电频（$200\text{ Hz}$）}小凹坑——原因是死区补偿器直接用带 $+0.2\text{ A}$ 偏置的三相电流判断过零点，导致每相过零切换时刻全部提前/滞后。执行开机零漂校准后，波动进一步压至 \textbf{0.078 N$\cdot$m}。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{L18_Q2_ADCOffsetGain.png}
+\caption{专题 2 小实验：不对称零漂（66.7 Hz 1 倍频）vs 三相对称零漂（Clarke 抵消但诱发死区 200 Hz 3 倍频）}
+\end{figure}
+
+\subsection{专题 3：编码器测速 LPF 越低越平滑？——滤波滞后吃光相位裕度的失稳陷阱}
+\textbf{小实验验证}（图 5，固定转速环带宽 $\omega_{cs}=200\text{ rad/s}$，即 $f_{cs}=31.8\text{ Hz}$，对比不同 LPF 截止频率）：
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \textbf{裸差分（LPF OFF）}：超调 \textbf{13.78\%}、跌落 $84.0\text{ r/min}$，但稳态测速标准差高达 $6.47\text{ r/min}$；
+\item \textbf{50 Hz LPF（$\tau=3.2\text{ ms}$）}：稳态测速标准差降至 \textbf{1.96 r/min}，但因 $50\text{ Hz}$ 仅比转速环带宽（$31.8\text{ Hz}$）高 $1.6$ 倍，引入约 $32^\circ$ 相位滞后，启动超调已升至 \textbf{46.39\%}；
+\item \textbf{15 Hz LPF（$\tau=10.6\text{ ms}$）}：相位裕度严重不足，超调暴涨至 \textbf{119.06\%} 并伴随剧烈振荡；
+\item \textbf{5 Hz LPF（$\tau=31.8\text{ ms}$）}：超调 \textbf{140.22\%}、突载跌落 \textbf{2037.4 r/min}，\textbf{系统彻底失稳崩盘！}
+\end{itemize}
+\textbf{工程铁律}：测速 LPF 截止频率必须远高于转速环带宽（一般取 $f_c \ge (3\sim 5)\,f_{cs}$）；若低速量化噪声大必须强滤波，则\textbf{必须同步压低转速环带宽 $\omega_{cs}$}（将滤波时间常数 $T_f$ 并入小惯性时间常数 $T_{\Sigma n}$ 重新整定），或改用 \textbf{M/T 混合测速 / 编码器锁相环（PLL）} 从源头消除量化台阶。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{L18_Q3_EncoderLPF.png}
+\caption{专题 3 小实验：编码器测速 LPF 截止频率过低（15 Hz / 5 Hz）引发相位滞后与转速环失稳}
+\end{figure}
+
+\section{阶段总结与下一站预告（E3）}
+
+E2 阶段成功为 STM32G4 离散控制底座装上了真实板级“眼睛与手脚”（12 位 SAR ADC + $3\ \mu\text{s}$ 死区与斜坡补偿 + 12 位编码器差分测速），并通过 6 组定量对比实验彻底掌握了过零斜坡带 U 型最优、零漂 1 倍/3 倍电频机理及 LPF 滞后失稳边界。下一阶段 \textbf{E3（\texttt{L19\_STM32G4\_Stateflow\_Safety.slx}）} 将使用 \textbf{Stateflow} 在顶层构建\textbf{上电校准流程（自检 $\to$ ADC 零漂校准 $\to$ 编码器对齐 $\to$ 运行）与过流/过欠压/堵转硬件 Break 封波保护状态机}。
+
+\end{document}

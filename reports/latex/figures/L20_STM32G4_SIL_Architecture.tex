@@ -1,0 +1,76 @@
+\documentclass[11pt]{article}
+\usepackage[UTF8,fontset=windows]{ctex}
+\usepackage[paperwidth=52cm,paperheight=26cm,margin=1.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+\pagestyle{empty}
+
+\begin{document}
+\begin{tikzpicture}[
+    >=Stealth,
+    line width=0.95pt,
+    font=\small,
+    blk/.style={
+        rectangle, draw=black, fill=white, rounded corners=2pt,
+        minimum width=3.8cm, minimum height=1.65cm, align=center, inner sep=6pt
+    },
+    hi/.style={
+        rectangle, draw=black, line width=1.25pt, fill=black!10, rounded corners=2pt,
+        minimum width=4.6cm, minimum height=1.75cm, align=center, inner sep=7pt
+    },
+    zone/.style={
+        rectangle, draw=black!55, dashed, line width=0.8pt, rounded corners=4pt,
+        inner sep=18pt, fill=black!2
+    },
+    wlbl/.style={font=\normalsize, fill=white, inner sep=2.5pt}
+]
+
+% ===== 上排: MIL 控制器模型 -> Embedded Coder -> 编译 SIL C 代码 =====
+\node[hi] (mil) at (0.0, 4.4)
+    {\textbf{控制器模型 (MIL 基准)}\\[2pt]
+     \texttt{FOC\_Controller\_STM32G4.slx}\\[2pt]
+     \scriptsize 纯离散 \texttt{single} | 10 kHz / 1 kHz + Stateflow};
+
+\node[blk, minimum width=4.2cm] (ert) at (8.2, 4.4)
+    {\textbf{Embedded Coder (\texttt{ert.tlc})}\\[2pt]
+     ARM Cortex-M (FPU)\\[2pt]
+     \scriptsize 生成 434 行 \texttt{.c} + 143 行 \texttt{.h}};
+
+\node[hi] (sil) at (16.4, 4.4)
+    {\textbf{编译后 C 代码 (SIL 被测体)}\\[2pt]
+     \texttt{FOC\_Controller\_STM32G4.c}\\[2pt]
+     \scriptsize \texttt{gcc -O2}: 2.91 KB Flash / 180 B RAM};
+
+% ===== 下排: 闭环物理对象 + 误差验收 =====
+\node[blk, minimum width=6.4cm] (plant) at (4.1, 0.2)
+    {\textbf{L20 连续物理对象与硬件外设闭环}\\[2pt]
+     PMSM + 3 $\mu$s 死区逆变器 + 10 kHz SVPWM\\[1pt]
+     \scriptsize + 12 位 ADC + 4096 CPR 编码器 + $<5\ \mu$s TIM Break};
+
+\node[hi, minimum width=6.2cm] (chk) at (16.4, 0.2)
+    {\textbf{双级数值等价性验收 (ISO 26262)}\\[2pt]
+     开环单元 SIL: $\Delta u \le 30.5\ \mu\text{V},\ \Delta i \le 0.95\ \mu\text{A}$\\[1pt]
+     \scriptsize 闭环含噪 SIL: $\text{RMS}(\Delta n)=0.26\text{ r/min}$ (0.026\%)};
+
+% ===== 连线 =====
+\draw[->] (mil.east) -- node[wlbl, above=3pt] {\texttt{rtwbuild}} (ert.west);
+\draw[->] (ert.east) -- node[wlbl, above=3pt] {\texttt{MinGW64 gcc}} (sil.west);
+
+% MIL / SIL 切换接入物理对象
+\draw[->] (mil.south) -- node[wlbl, left=3pt] {MIL 闭环 ($u_{\alpha\beta}^*, \texttt{pwm\_en}$)} ($(mil.south)+(0,-1.45)$) -| ($(plant.north)+(-1.6,0)$);
+\draw[->] ($(sil.south)+(-1.4,0)$) -- ($(sil.south)+(-1.4,-1.15)$) -| node[wlbl, pos=0.28, above=3pt] {SIL 编译 C 闭环替换 (原地切换)} ($(plant.north)+(1.6,0)$);
+
+% 物理对象输出与 SIL 对比进入验收模块
+\draw[->] (plant.east) -- node[wlbl, above=3pt] {$n, i_{dq}, u_{\alpha\beta}, \texttt{state\_id}$} (chk.west);
+\draw[->, dashed] ($(sil.south)+(1.4,0)$) -- node[wlbl, right=3pt] {开环 2001 拍直测} ($(chk.north)+(1.4,0)$);
+
+% ===== 分区虚线框 =====
+\begin{scope}[on background layer]
+    \node[zone, fit=(mil)(ert)(sil)] (z_top) {};
+    \node[font=\small\bfseries, fill=white, inner sep=3pt] at (z_top.north)
+        {STM32G4 嵌入式算法代码生成链 (Model $\to$ ANSI C $\to$ SIL 二进制)};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

@@ -1,5 +1,9 @@
 # MATLAB / Simulink build caches & backups
 slprj/
+codegen/slprj/
+codegen/L20_STM32G4_SIL_CompiledC.slx
+codegen/*_ert_rtw/html/
+codegen/*_ert_rtw/tmwinternal/
 *.slxc
 *.autosave
 *.asv
@@ -7,6 +11,9 @@ slprj/
 *.slx.r20*
 *.mdl.r20*
 *.mex*
+*.o
+*.obj
+reports/latex/*_Report.pdf
 
 # LaTeX intermediate build artifacts
 *.aux

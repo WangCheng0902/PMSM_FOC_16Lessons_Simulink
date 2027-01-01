@@ -1,0 +1,173 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[UTF8,fontset=windows]{ctex}
+\usepackage[top=1.55cm,bottom=1.55cm,left=1.9cm,right=1.9cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{fancyhdr}
+
+\setmainfont{Times New Roman}
+\setCJKmainfont{SimSun}
+\setCJKsansfont{SimHei}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\songti 永磁同步电机矢量控制工程化收官报告（E4 / L20）}
+\fancyhead[R]{\small\textrm{STM32G4 Embedded Coder} 代码生成与 \textrm{SIL} 闭环验收}
+\fancyfoot[C]{\small 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\arraystretch}{1.22}
+
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{2em}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{6pt}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{totalnumber}{5}
+
+\title{\vspace{-1.0cm}\heiti\Large 永磁同步电机矢量控制工程化收官报告（E4）\\[4pt]
+\large \textrm{STM32G4 Embedded Coder ANSI C} 代码生成与 \textrm{SIL} 软件在环验收}
+\author{\small\songti 控制器模型：\texttt{FOC\_Controller\_STM32G4.slx} \quad|\quad 闭环验证平台：\texttt{L20\_STM32G4\_SIL\_Verification.slx}}
+\date{\small\textrm{2027-01-01}}
+
+\begin{document}
+\sloppy
+\maketitle
+\thispagestyle{fancy}
+\vspace{-0.45cm}
+
+\section{\heiti MBD 代码生成架构与 STM32G4 资源占用实测}
+
+在完成 E1（双速率 \texttt{single} 离散化）、E2（12 位 SAR ADC / $3\ \mu\text{s}$ 死区 / 4096 CPR 编码器硬件逼真化）与 E3（\textrm{Stateflow} 上电安全状态机与 $<5\ \mu\text{s}$ 硬件 \texttt{TIM Break} 封波）后，E4 聚焦于从仿真模型到可烧录芯片的“最后一公里”：\textbf{嵌入式 ANSI C 代码自动生成与 SIL（软件在环）数值等价性闭环验收}。
+
+如图~\ref{fig:arch} 所示，我们将全部数字控制算法与 \textrm{Stateflow} 监控逻辑剥离封装为独立的定步长离散模型 \texttt{FOC\_Controller\_STM32G4.slx}（固定步长 $T_{s,\text{cur}} = 100\ \mu\text{s}$，\texttt{ert.tlc} 目标，硬件配置 \texttt{ARM Compatible -> ARM Cortex-M}，全链路单精度 \texttt{real32\_T}，\texttt{SingleTasking} 内部分频调度），并保留 \texttt{L19} 的连续物理对象与非理想外设作为 \texttt{L20} 闭环测试台。
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/L20_STM32G4_SIL_Architecture.pdf}
+    \vspace{-4pt}
+    \caption{E4（\texttt{L20}）STM32G4 Embedded Coder 代码生成与双级 MIL / SIL 闭环验收架构}
+    \label{fig:arch}
+\end{figure}
+
+通过 \texttt{rtwbuild('FOC\_Controller\_STM32G4')} 生成的独立 ANSI C 源码（\texttt{FOC\_Controller\_STM32G4.c} 共 434 行 / 14.5 KB；\texttt{FOC\_Controller\_STM32G4.h} 共 143 行 / 5.5 KB）经 \texttt{MinGW64 gcc -O2} 编译后的目标文件资源占用如下：
+\begin{itemize}
+    \item \textbf{Flash 代码段（\texttt{.text}）}：\textbf{2976 B（2.91 KB）}；\textbf{RAM 数据段（\texttt{.data + .bss}）}：\textbf{180 B}（合计仅 3.1 KB，占 \textrm{STM32G474} 512 KB Flash / 128 KB RAM 不足 1\%）；
+    \item \textbf{核心入口函数}：\texttt{FOC\_Controller\_STM32G4\_initialize()} 完成状态清零，\texttt{FOC\_Controller\_STM32G4\_step()} 在 $10\text{ kHz}$ 中断内执行单精度 \texttt{cosf/sinf/sqrtf} 运算，并由 \texttt{TID[1] == 0} 每 10 拍自动调度 $1\text{ kHz}$ 转速环与 \textrm{Stateflow} 安全状态机。
+\end{itemize}
+
+\section{\heiti 闭环 MIL vs SIL 数值等价性与过压故障验收}
+
+脚本 \texttt{run\_L20\_sil\_verification.m} 将未经任何改动的 \texttt{FOC\_Controller\_STM32G4.c} 编译为原生 MEX S-Function（\texttt{FOC\_Controller\_STM32G4\_sil\_sfun.mexw64}），原地替换 \texttt{L20} 中的 Simulink 控制器并运行与 MIL 完全相同的 $0\sim 0.20\text{ s}$ 闭环工况（含 $50\text{ ms}$ 起动、$110\text{ ms}$ 突加 $2\text{ N}\cdot\text{m}$ 负载），并额外在 SIL 模式下注入 $130\text{ ms}$ 母线过压故障（$311\to 410\text{ V}$）。实测指标汇总于表~\ref{tab:sil} 与图~\ref{fig:sil}。
+
+\begin{table}[!htbp]
+    \centering
+    \caption{E4 闭环 MIL vs 编译 C 代码 SIL 量化等价性验收汇总（$0\sim 0.20\text{ s}$）}
+    \label{tab:sil}
+    \small
+    \begin{tabular}{p{4.3cm}p{6.5cm}p{4.2cm}}
+        \hline
+        \textbf{验收指标} & \textbf{实测数据（SIL 编译 C 代码 vs MIL 模型）} & \textbf{工程判定} \\
+        \hline
+        仿真耗时与执行效率 & MIL 耗时 $2.59\text{ s}$ vs SIL 编译 C 闭环 \textbf{$1.86\text{ s}$} & SIL 提速 28\% \\
+        上电预定位与稳态转速 & \texttt{ALIGN} 段 $i_d = \mathbf{2.99\text{ A}}$，稳态转速 \textbf{$997.1\text{ r/min}$} & 与 MIL 高度一致 \\
+        \textrm{Stateflow} 状态跳变一致性 & $200\text{ ms}$ 全程状态码不一致点数 = \textbf{0} & 100\% 比特级一致 \\
+        闭环转速误差（SIL $-$ MIL） & $0\sim 130\text{ ms}$ 严格为 0；全程 $\text{RMS} = \mathbf{0.259\text{ r/min}}$（0.026\%） & 远优于 0.5\% 验收线 \\
+        闭环电流误差（SIL $-$ MIL） & $\text{RMS}(\Delta i_d) = 2.39\text{ mA}$，$\text{RMS}(\Delta i_q) = \mathbf{12.6\text{ mA}}$（$\approx 1.3\text{ LSB}$） & 达 12 位 ADC 噪声底限 \\
+        SIL 过压故障（$130\text{ ms}, 410\text{ V}$） & 切 \texttt{state\_id = 4}，\texttt{fault\_code = 2}，ASC 末速 \textbf{$-226.3\text{ r/min}$} & 与 E3 保护特性完全一致 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/L20_STM32G4_SIL_Verification.png}
+    \vspace{-4pt}
+    \caption{E4 闭环 MIL vs SIL 数值等价性验证：（a）三工况转速对比；（b）闭环转速误差；（c）$d/q$ 电流重合度；（d）电流环误差}
+    \label{fig:sil}
+\end{figure}
+
+\section{\heiti 开环单元 SIL 比特级溯源与 STM32G4 实板移植专题}
+
+\subsection{\heiti 开环单元 SIL 实测：彻底解释闭环 $130\text{ ms}$ 后的微小误差来源}
+
+为验证图~\ref{fig:sil}(b)(d) 中 $130\text{ ms}$ 后的 $0.08\text{ A}$ 微小毛刺并非算法代码差异，脚本 \texttt{run\_L20\_openloop\_unit\_sil.m} 将同一组 2001 拍确定性 \texttt{single} 输入向量同时送入开环 MIL 与开环 SIL（切断量化闭环放大）。结果（表~\ref{tab:unit} 与图~\ref{fig:unit}）表明，所有非零误差严格落在 IEEE-754 单精度 23 位尾数的离散 $2^{-k}$ 台阶上（仅 1$\sim$2 ULP，比闭环误差小 5 个数量级），直接证实闭环毛刺纯粹源于 \texttt{cosf/sinf} 末位 1 ULP 舍入推过 12 位 ADC / 编码器的 $0.5\text{ LSB}$ 量化边界。
+
+\begin{table}[!htbp]
+    \centering
+    \caption{开环单元 MIL vs SIL 比特级等价性实测（2001 拍 $10\text{ kHz}$ 确定性激励）}
+    \label{tab:unit}
+    \small
+    \begin{tabular}{lccc}
+        \hline
+        \textbf{控制器输出通道} & \textbf{最大绝对误差 $\max|\text{SIL}-\text{MIL}|$} & \textbf{均方根误差 RMS} & \textbf{IEEE-754 \texttt{float32} 含义} \\
+        \hline
+        \texttt{u\_alpha\_cmd}（$\sim 180\text{ V}$） & \textbf{$30.52\ \mu\text{V}$}（$2^{-15}\text{ V}$） & $2.36\ \mu\text{V}$ & 1$\sim$2 ULP 末位舍入 \\
+        \texttt{u\_beta\_cmd}（$\sim 180\text{ V}$） & \textbf{$15.26\ \mu\text{V}$}（$2^{-16}\text{ V}$） & $2.24\ \mu\text{V}$ & 1 ULP 末位舍入 \\
+        \texttt{id\_fb}（$\sim 8\text{ A}$） & \textbf{$0.954\ \mu\text{A}$}（$2^{-20}\text{ A}$） & $0.089\ \mu\text{A}$ & 1$\sim$2 ULP 末位舍入 \\
+        \texttt{iq\_fb}（$\sim 8\text{ A}$） & \textbf{$0.477\ \mu\text{A}$}（$2^{-21}\text{ A}$） & $0.061\ \mu\text{A}$ & 1 ULP 末位舍入 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/L20_Q1_OpenLoop_Unit_SIL.png}
+    \vspace{-4pt}
+    \caption{开环单元 SIL vs MIL 比特级误差实测：（a）电压指令误差（$\le 30.52\ \mu\text{V}$）；（b）Park 电流误差（$\le 0.95\ \mu\text{A}$）}
+    \label{fig:unit}
+\end{figure}
+
+\subsection{\heiti STM32G474（170 MHz）实板移植三大工程要点}
+
+\begin{enumerate}
+    \item \textbf{\texttt{SingleTasking} 算力账本}：在 $170\text{ MHz}$ 主频下，$100\ \mu\text{s}$ 载波周期共有 $17\,000$ 个时钟周期。$10\text{ kHz}$ 核心 FOC 约耗 $1\,500$ 周期（$\sim 9\ \mu\text{s}$），$1\text{ kHz}$ 转速环与状态机约耗 $300$ 周期（$\sim 1.8\ \mu\text{s}$），最坏单拍峰值仅占 \textbf{11\% CPU 负载}，单中断内部分频彻底杜绝了多线程锁与撕裂读隐患。
+    \item \textbf{硬件外设 $1.5\,T_s$ 严丝合缝对齐}：配置 \texttt{TIM1} 中心对齐模式，在波谷下溢时刻（下桥臂全通、电流纹波过零）通过 \texttt{TRGO2} 硬件触发 \texttt{ADC1/2} 注入同步采样；\texttt{ADC\_JEOC} 中断内执行 \texttt{FOC\_Controller\_STM32G4\_step()} 并将新占空比写入 \texttt{CCR1$\sim$3} 预装载影子寄存器（必开 \texttt{OCxPE} 防脉冲截断），在下一周期更新事件（UEV）生效，天然对应 E1 建模的 $1.0\,T_s$ 计算延迟 $+ 0.5\,T_s$ PWM 保持 $= 1.5\,T_s$。
+    \item \textbf{硬件 FPU 与 CORDIC 加速}：开启编译选项 \texttt{-mfpu=fpv4-sp-d16 -mfloat-abi=hard} 后，\texttt{sqrtf()} 编译为单条 \texttt{VSQRT.F32}（14 周期 / $82\text{ ns}$）；若进一步通过 Embedded Coder CRL 将 \texttt{sinf/cosf} 映射到 \textrm{STM32G4} 片内 \textbf{CORDIC 协处理器}（6 周期 / $35\text{ ns}$ 同时出 $\sin/\cos$），整套 FOC 中断耗时可压至 \textbf{$<4\ \mu\text{s}$}，轻松支撑 $25\sim 50\text{ kHz}$ 高频应用。
+\end{enumerate}
+
+\newpage
+\section{\heiti E1–E4 全工程化演进总览与 STM32G4 实板接线附录}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{永磁同步电机矢量控制 \textrm{STM32G4} 工程化四阶段（E1–E4）全链路交付总览}
+    \label{tab:summary}
+    \footnotesize
+    \begin{tabular}{p{1.6cm}p{4.9cm}p{4.7cm}p{4.3cm}}
+        \hline
+        \textbf{阶段} & \textbf{核心模型文件} & \textbf{攻克的工程化核心问题} & \textbf{关键量化验收成果} \\
+        \hline
+        \textbf{E1（L17）} & \texttt{L17\_STM32G4\_Discrete\_FOC} & 双速率 \texttt{single} 离散化、$1.5\,T_s$ 超前角补偿、圆形限幅、前向欧拉稳定界 & 速率锯齿 $16.71\to 0.22\text{ V}$；稳态 $u_d^*$ 偏置归零；$\omega_{cc}T_s < 0.67$ \\
+        \textbf{E2（L18）} & \texttt{L18\_STM32G4\_HW\_Realistic} & 12 位 ADC 噪声/零漂校准、$3\ \mu\text{s}$ 死区极性斜坡补偿、4096 CPR 测速 LPF 滞后 & 死区补偿 THD 压至 \textbf{2.60\%}；零漂脉动 $0.509\to 0.078\text{ N}\cdot\text{m}$ \\
+        \textbf{E3（L19）} & \texttt{L19\_STM32G4\_Stateflow\_Safety} & \textrm{Stateflow} 上电四步时序、$<5\ \mu\text{s}$ 硬件 \texttt{TIM Break}、ASC vs Freewheel、破 $180^\circ$ 死点 & 预定位 $i_d = 3.00\text{ A}$；$n_{\text{UGO}}=2449.5\text{ r/min}$；硬件封波钳位 $18.2\text{ A}$ \\
+        \textbf{E4（L20）} & \texttt{FOC\_Controller\_STM32G4} + \texttt{L20\_STM32G4\_SIL\_Verification} & \textrm{Embedded Coder} (\texttt{ert.tlc}) ANSI C 代码生成、开环/闭环双级 SIL 验收 & \textbf{2.91 KB} Flash / \textbf{180 B} RAM；开环 $\le 30.5\ \mu\text{V}$，闭环 $\text{RMS}=0.26\text{ r/min}$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{附录：\texttt{FOC\_Controller\_STM32G4.c} 移植至 \textrm{STM32G474} 实板的外设接口映射表}
+    \label{tab:hwmap}
+    \footnotesize
+    \begin{tabular}{p{2.9cm}p{4.3cm}p{3.9cm}p{4.4cm}}
+        \hline
+        \textbf{STM32G4 外设} & \textbf{CubeMX 关键配置} & \textbf{对接 C 接口变量} & \textbf{对应仿真验证约束} \\
+        \hline
+        \texttt{TIM1} 高级定时器 & 中心对齐 $10\text{ kHz}$，死区 $3\ \mu\text{s}$，\texttt{OCxPE=ON} & 写入 \texttt{u\_alpha\_cmd}, \texttt{u\_beta\_cmd}, \texttt{pwm\_en} & E1 $1.5\,T_s$ 延迟对齐与 E2 死区补偿 \\
+        \texttt{ADC1/2} 注入通道 & 12 位，\texttt{TIM1\_TRGO2} 波谷触发，\texttt{JEOC} 中断 & 读取 \texttt{ia\_adc}, \texttt{ib\_adc}, \texttt{ic\_adc}, \texttt{Udc\_meas} & E2 $9.77\text{ mA/LSB}$ 校准与波谷采零纹波 \\
+        \texttt{COMP1/2 + BKIN} & 内部 DAC 设 $18\text{ A}$ 阈值，硬件直连 \texttt{TIM1\_BKIN} & 读取锁存标志 \texttt{hw\_trip} & E3 $<5\ \mu\text{s}$ 硬件级瞬断封波 \\
+        \texttt{TIM2} 编码器模式 & 4096 CPR 正交四倍频，1 kHz 差分测速 & 读取 \texttt{theta\_e\_rad}, \texttt{n\_fb\_rpm} & E2 测速 LPF 相位滞后与 E3 预定位 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{
+\textbf{全课程收官结论}：本项目从 L01–L16 连续域白箱理论建模起步，经 E1–E4 四级增量工程化演进，已在零实板硬件条件下完整打通了\textbf{“理论建模 $\to$ 离散双速率 \texttt{single} $\to$ 硬件非理想逼真化 $\to$ Stateflow 与硬件封波功能安全 $\to$ Embedded Coder ANSI C 生成与双级 SIL 闭环验收”}的工业级 MBD 全流程。后续一旦接入真实 \textrm{STM32G4} 开发板，仅需在 \textrm{STM32CubeMX} 中对接 \texttt{TIM1/ADC1/COMP1} 底层 HAL/LL 驱动即可直接调用本仓库生成的 \texttt{FOC\_Controller\_STM32G4\_step()} 实现实机点亮。
+}}
+
+\end{document}

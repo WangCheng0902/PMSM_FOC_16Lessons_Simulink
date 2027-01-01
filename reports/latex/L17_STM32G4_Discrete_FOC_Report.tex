@@ -1,0 +1,191 @@
+\documentclass[a4paper, zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=25mm, right=22mm, top=24mm, bottom=23mm, headheight=14pt, headsep=7mm, footskip=10mm}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{array}
+
+% 正文中文字体宋体（含粗体支持），西文字体 Times New Roman，小四号
+\setCJKmainfont[AutoFakeBold=2.2]{SimSun}
+\setCJKsansfont{SimHei}
+\setmainfont{Times New Roman}
+\linespread{1.22}\selectfont
+
+% 标题层级（严格遵循黑白激光打印报告规范）
+\ctexset{
+  section = {
+    format = \raggedright\zihao{4}\heiti,
+    beforeskip = 9pt,
+    afterskip = 3pt
+  },
+  subsection = {
+    format = \raggedright\zihao{-4}\heiti,
+    beforeskip = 6pt,
+    afterskip = 2pt
+  }
+}
+
+% 页眉页脚（纯黑白简洁样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\zihao{-5}\songti E1（第 17 课）：STM32G4 双速离散 \texttt{single} 浮点 FOC 建模与验证报告}
+\fancyhead[R]{\zihao{-5}\songti 2027 年 1 月 1 日}
+\fancyfoot[C]{\zihao{-5} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+
+\begin{center}
+{\zihao{3}\heiti E1（第 17 课）：面向 STM32G4 的双速离散 FOC 工程化建模与验证报告}
+\end{center}
+\vspace{2pt}
+
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\zihao{5}
+\textbf{目标平台}：STM32G4（Cortex-M4F 硬件 \texttt{float32/single}、TIM 中心对齐 PWM、$10\text{ kHz}$ 载波） \\
+\textbf{核心模型与脚本}：\texttt{L17\_STM32G4\_Discrete\_FOC.slx}（0 个 \texttt{Fcn} 块）、\texttt{pmsm\_params\_stm32g4.m}、\texttt{run\_L17\_experiments.m} \\
+\textbf{阶段定位}：工程化转进第一阶段（E1），保留 \texttt{L15} 连续域物理电机不变，将控制器升级为可上板的双速离散数字大脑
+}}\vspace{4pt}
+
+\section{E1 工程化架构设计与四大核心改造}
+
+在连续域基准模型 \texttt{L15\_Full\_Switching\_FOC\_Level5.slx} 中，控制器与被控对象均运行于 \texttt{double} 双精度连续时间，无法直接映射至单片机固件。E1 阶段的核心任务是将系统严格切分为\textbf{数字控制区（STM32G4，\texttt{single} 双速离散）}与\textbf{物理世界区（连续域 \texttt{double}，\texttt{ode45}）}，架构如图 1 所示。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{L17_STM32G4_Architecture.pdf}
+\caption{E1（\texttt{L17\_STM32G4\_Discrete\_FOC}）双域软硬件架构图（矢量框图）}
+\end{figure}
+
+面向 STM32G4 硬件约束，本次工程化落地共完成四项关键改造：
+
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+\item \textbf{双速离散任务调度（10 kHz 快环 + 1 kHz 慢环）}：电流内环（M05）及坐标变换（M03/M04）运行于 $f_{\mathrm{sw}} = 10\text{ kHz}$（$T_{s,\mathrm{cur}} = 100\ \mu\text{s}$）快中断；转速外环（M06）按 10 分频运行于 $1\text{ kHz}$（$T_{s,\mathrm{spd}} = 1\text{ ms}$）慢中断，两者通过 \texttt{Rate Transition}（共享变量）衔接。连续积分 $\frac{1}{s}$ 替换为 \texttt{Discrete-Time Integrator}，离散每拍累加系数满足 $K_{i,d} = K_i \cdot T_s$（见表 1）。
+\item \textbf{全控制器 \texttt{single}（float32）单精度化}：STM32G4 硬件 FPU 仅加速 32 位 \texttt{float}，混入 \texttt{double} 将触发软件模拟导致算力暴跌 10 倍以上。本模型在控制器入口经 \texttt{Data Type Conversion} 转为 \texttt{single}，内部所有常量、增益与积分器均统一为 \texttt{single}（含 \texttt{single(2/3)} 与 \texttt{single(1/sqrt(3))} 显式强转以消除量化警告），出口再转回 \texttt{double} 驱动连续电机。
+\item \textbf{显式 1.5 拍数字延迟与反 Park 超前角补偿}：在反 Park 出口串联 1 拍 \texttt{Unit Delay}（$1.0\,T_s$ 计算与影子寄存器装载延迟）及 \texttt{ZOH}（$0.5\,T_s$ 零阶保持等效延迟），精准复现真实 $1.5\,T_s = 150\ \mu\text{s}$ 控制滞后；同时在反 Park 角度入口增加可切换超前补偿：
+\[\theta_e' = \theta_e + k_{\mathrm{comp}} \cdot 1.5\,\omega_e T_{s,\mathrm{cur}}, \qquad k_{\mathrm{comp}} \in \{0,\,1\}\]
+\item \textbf{圆形电压矢量限幅（\texttt{Circle\_Voltage\_Limiter}）}：取代原正方形单轴限幅（角点幅值 $\sqrt{2}U_{\max}=253.9\text{ V}$ 越出 SVPWM 线性区），实时按 $k = U_{\max}/\max(\sqrt{u_d^{*2}+u_q^{*2}},\,U_{\max})$ 等比缩放，确保输出电压矢量幅值恒满足 $\sqrt{u_d'^2+u_q'^2}\le 179.56\text{ V}$。
+\end{enumerate}
+
+\begin{table}[!htbp]
+\centering
+\caption{STM32G4 连续域原参数（L15）与离散化参数（L17）对照表}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.0cm}|>{\centering\arraybackslash}p{3.0cm}|>{\centering\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{4.6cm}|}
+\hline
+\textbf{控制参数} & \textbf{连续域原值（L15）} & \textbf{离散周期 $T_s$} & \textbf{STM32G4 离散系数（\texttt{single}）} \\ \hline
+电流环比例 $K_{p,d}/K_{p,q}$ & $8.5\ \mathrm{V/A}$ & $100\ \mu\text{s}$ ($10\text{ kHz}$) & \textbf{8.5000}（与 $T_s$ 无关） \\ \hline
+电流环积分 $K_{i,d}/K_{i,q}$ & $2875\ \mathrm{V/(A\cdot s)}$ & $100\ \mu\text{s}$ ($10\text{ kHz}$) & $K_i T_s =$ \textbf{0.2875} $\mathrm{V/(A\cdot tick)}$ \\ \hline
+转速环比例 $K_{p\omega}$ & $0.1905\ \mathrm{A/(rad/s)}$ & $1.0\text{ ms}$ ($1\text{ kHz}$) & \textbf{0.1905}（与 $T_s$ 无关） \\ \hline
+转速环积分 $K_{i\omega}$ & $7.619\ \mathrm{A/(rad/s\cdot s)}$ & $1.0\text{ ms}$ ($1\text{ kHz}$) & $K_{i\omega} T_s =$ \textbf{0.007619} \\ \hline
+抗饱和反馈 $K_b$ & $40\ \mathrm{s^{-1}}$ & $1.0\text{ ms}$ ($1\text{ kHz}$) & $K_b T_s =$ \textbf{0.0400} \\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{搭建关键排错经验（代数环破除）}：若对 M06 转速环采用后向欧拉（\texttt{Backward Euler}）离散积分，其“当拍输入直通当拍输出”的特性会与反计算抗饱和回路（\texttt{Int\_spd $\to$ Sat\_Imax $\to$ Kb\_AW $\to$ Int\_spd}）构成无延迟代数环导致编译报错。改为\textbf{前向欧拉（\texttt{Forward Euler}）}后彻底消除代数环，且与单片机 C 代码“先输出本拍、再更新下拍积分”的执行顺序完全一致。
+
+\section{主验证实验结果与波形剖析（L17 vs L15）}
+
+通过 \texttt{run\_L17\_experiments.m} 一次性完成标称四象限对标（实验 A）、$1.5\,T_s$ 超前角补偿对比（实验 B）及圆形电压限幅核验（实验 C），实测对比曲线如图 2 所示，量化指标汇总见表 2。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.94\linewidth]{L17_STM32G4_Experiments.png}
+\caption{E1（\texttt{L17}）三组主验证实验对比波形（实验 A 标称对标、实验 B 延迟补偿、实验 C 圆形限幅）}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{L15 连续域 \texttt{double} 与 L17 双速离散 \texttt{single} 标称全工况定量对标表}
+\renewcommand{\arraystretch}{1.22}
+\zihao{5}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.0cm}|>{\centering\arraybackslash}p{3.4cm}|>{\centering\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{3.4cm}|}
+\hline
+\textbf{验收指标} & \textbf{L15 连续 \texttt{double}} & \textbf{L17 离散 \texttt{single}} & \textbf{对标结论} \\ \hline
+启动 90\% 上升时间 & $8.60\text{ ms}$ & \textbf{8.07 ms} & 动态响应基本一致 \\ \hline
+启动峰值 / 超调 & $1102.90\text{ r/min}$ ($10.29\%$) & \textbf{1117.51 r/min} ($11.75\%$) & 离散延迟致超调略增 $1.46\%$ \\ \hline
+突加 $2\text{ N}\cdot\text{m}$ 跌落 & $75.37\text{ r/min}$ & \textbf{79.88 r/min} & 抗扰稳健收敛 \\ \hline
+满速反转峰值 & $-1196.26\text{ r/min}$ & \textbf{-1220.83 r/min} & 四象限稳定制动 \\ \hline
+控制器侧 $i_d / i_q$ 纹波 & $0.277 / 0.312\text{ A}$ & \textbf{0.000 / 0.025 A} & $10\text{ kHz}$ 同步采样天然滤除纹波 \\ \hline
+物理电机 $T_e$ 纹波 & $0.327\text{ N}\cdot\text{m}$ & \textbf{0.325 N$\cdot$m} & 物理侧开关纹波分毫不差 \\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{图 2 核心波形特征总结}：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}
+\item \textbf{图 2(a)–(b) 宏微观一致性}：\texttt{L17} 红虚线与 \texttt{L15} 黑实线在起动、突载与反转全过程高度重合；控制器侧因 $10\text{ kHz}$ 同步采样看到几乎零纹波的平均电流，而真实电机轴上仍保留 $0.325\text{ N}\cdot\text{m}$ 的高频开关转矩脉动。
+\item \textbf{图 2(c) 超前角补偿瞬态威力}：加速段（$20\text{ ms}$）关闭补偿时直轴耦合尖峰达 $+0.125\text{ A}$，开启 $1.5\,T_s$ 补偿后瞬间压低 \textbf{10 倍}至 $+0.012\text{ A}$。
+\item \textbf{图 2(d) 双速锯齿指纹与圆限幅边界}：加速段（$14\sim 30\text{ ms}$）清晰呈现 $1\text{ kHz}$ 慢环阶梯更新引起的周期性电压锯齿；合成电压幅值峰值 $131.81\text{ V} < 179.56\text{ V}$，稳居线性内切圆内。
+\end{itemize}
+
+\section{四大深度工程专题讨论与专项小实验}
+
+针对 \texttt{L17} 波形中暴露的真实工程细节，进一步开展了四组专项机理剖析与对比实验：
+
+\subsection{专题 1：1 kHz 双速电压锯齿波与加速异响消除}
+\textbf{机理}：慢环（$1\text{ kHz}$）每 $1\text{ ms}$ 阶梯更新一次 $i_q^*$，而快环（$10\text{ kHz}$，$K_p = 8.5\text{ V/A}$）在跳变首拍立刻输出约 $17\text{ V}$ 强推电压，随后 $0.9\text{ ms}$ 回落，形成落入人耳最敏感频段（$1\sim 4\text{ kHz}$）的 $1\text{ kHz}$ 锯齿激励。
+
+\textbf{小实验}（对比转速环频率 $1\text{ kHz} / 2\text{ kHz} / 10\text{ kHz}$，见图 3）：$14\sim 22\text{ ms}$ 单拍最大电压跳变由 $1\text{ kHz}$ 时的 \textbf{16.71 V} 降至 $2\text{ kHz}$ 时的 \textbf{7.57 V}（$-55\%$），$10\text{ kHz}$ 同速时骤降至 \textbf{0.22 V}（降 \textbf{76 倍}），而宏观转速几乎重合。工程上可通过\textbf{提频至 $2\sim 5\text{ kHz}$、在快慢环间做 $i_q^*$ 线性插值、或对 $n^*$ 加 S 曲线柔化}彻底消除异响。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{L17_Q1_RateSawtooth.png}
+\caption{专题 1 小实验：转速环频率（1 kHz / 2 kHz / 10 kHz）对加速段电压锯齿的影响}
+\end{figure}
+
+\subsection{专题 2：1.5 $T_s$ 延迟补偿的“稳态假象”与真实隐患}
+\textbf{机理}：不加超前角补偿时，发射电压滞后 $\Delta\theta = 1.5\omega_e T_s$，导致反电势按 $+E_0\sin(\Delta\theta)$ 向 $d$ 轴漏电。动态瞬间引发 $i_d$ 尖峰；进入稳态后，$d$ 轴积分器被迫多输出 $-E_0\sin(\Delta\theta)$ 强行顶回漏电，制造出“稳态 $i_d=0$ 看似正常”的假象。
+
+\textbf{小实验}（$1500\text{ r/min}$，$\Delta\theta = 5.4^\circ$，$E_0 = 110.0\text{ V}$，见图 4）：起动 $10\sim 18\text{ ms}$ 补偿 OFF 串扰峰 $+0.391\text{ A}$，补偿 ON 压低 4.7 倍至 $+0.083\text{ A}$；稳态时虽 $i_d\approx 0$，但图 4(c) 清晰揭露：补偿 ON 稳态 $u_d^* = \mathbf{-16.24\text{ V}}$（精确吻合理论解 $-\omega_e L_q i_q \approx -16.0\text{ V}$），而补偿 OFF 被迫偏移至 $\mathbf{-26.78\text{ V}}$，多背负了 $\mathbf{-10.54\text{ V}}$ 虚假偏置（与理论 $-110\sin 5.4^\circ = -10.35\text{ V}$ 严丝合缝）。高速高载时该偏置将提前吃光电压圆裕量并诱发失稳。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{L17_Q2_DelayComp.png}
+\caption{专题 2 小实验：1500 r/min 下 1.5 $T_s$ 补偿 OFF vs ON（图 c 揭露稳态 $u_d^*$ 偏置假象）}
+\end{figure}
+
+\subsection{专题 3：10 kHz 同步采样零纹波的真机陷阱（三电阻 vs 单电阻）}
+\textbf{小实验}（基于 \texttt{L15} $180\sim 205\text{ ms}$ 真实连续电流 $i_d$，峰峰值 $0.277\text{ A}$，见图 5）：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}
+\item \textbf{零矢量正中同步（$0\ \mu\text{s}$）}：精准踩中三角锯齿纹波对称零点，采得峰峰值仅 \textbf{0.006 A}（降 \textbf{46 倍}）；
+\item \textbf{触发偏移 $+25\ \mu\text{s}$}：落入纹波谷侧，随扇区旋转在软件内凭空造出 $400\text{ Hz}$（6 倍电频）假三角波，峰峰值反弹至 \textbf{0.273 A}；
+\item \textbf{非同步 $103\ \mu\text{s}$ 采样}：与 $10\text{ kHz}$ 开关拍频混叠出 $300\text{ Hz}$ 虚假低频波（峰峰值 \textbf{0.257 A}）。
+\end{itemize}
+\textbf{真机采样要点}：高调制度下下桥臂三电阻存在导通窗口过窄问题，工程上采用\textbf{“三选二扇区采样”}（仅采占空比最小的两相，第三相由 $i_a+i_b+i_c=0$ 算出），并利用 TIM CH4 通道微调触发点补偿运放 RC 滤波延迟（$1\sim 2\ \mu\text{s}$）；极限降本的单电阻方案则需在有效矢量区双采样并配合 PWM 移相。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{L17_Q3_SamplingTrap.png}
+\caption{专题 3 小实验：零矢量同步 vs 触发偏移 +25 $\mu$s vs 非同步 103 $\mu$s 采样混叠对比}
+\end{figure}
+
+\subsection{专题 4：前向欧拉的隐藏代价与离散失稳悬崖}
+\textbf{机理}：慢环 $1\text{ ms}$ 滞后 + $1.5\,T_s$ 延迟 + 前向欧拉映射自带微小相位滞后，共同导致 \texttt{L17} 超调较 \texttt{L15} 略增 $1.46\%$。在 $10\text{ kHz}$（$\omega_{cc}T_s = 0.10$）下完全稳健，但当控制频率逼近带宽时相位裕度迅速崩塌。
+
+\textbf{小实验}（固定 $\omega_{cc}=1000\text{ rad/s}$，压低控制频率 $f_s$，见图 6）：
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}
+\item $10\text{ kHz}$（$\omega_{cc}T_s=0.10$）：$|i_q|$ 峰 \textbf{14.81 A}（稳居 $15\text{ A}$ 限流内），丝滑收敛；
+\item $1.5\text{ kHz}$（$\omega_{cc}T_s=0.67$）：$|i_q|$ 冲破限流达 \textbf{22.01 A}，已逼近振铃失稳边界；
+\item $1.0\text{ kHz}$（$\omega_{cc}T_s=1.00$）：$|i_q|$ 暴走至 \textbf{27.13 A}，转速失控跌至 $-73.1\text{ r/min}$；
+\item $800\text{ Hz}$（$\omega_{cc}T_s=1.25$）：$|i_q|$ 狂飙 \textbf{30.52 A}，转速在 $450\sim 1650\text{ r/min}$ 剧烈发散振荡。
+\end{itemize}
+\textbf{工程铁律}：始终保证 $\omega_{cc}T_s \le 0.1\sim 0.3$；低载波比大功率驱动的电流环宜改用 \texttt{Backward Euler} / \texttt{Tustin} 配合条件积分抗饱和，转速环用 \texttt{Forward Euler} + 反计算最为简洁可靠。
+
+\clearpage
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.92\linewidth]{L17_Q4_DiscretizationStability.png}
+\caption{专题 4 小实验：固定 $\omega_{cc}=1000\text{ rad/s}$ 下降低采样频率的前向欧拉失稳悬崖}
+\end{figure}
+
+\section{阶段总结与下一站预告（E2）}
+
+E1 阶段已将纯理论连续模型成功演进为面向 STM32G4 的双速离散 \texttt{single} 浮点控制底座（\texttt{L17}），通过全部主验证与 4 项专题小实验，完整吃透了双速锯齿、$1.5\,T_s$ 稳态偏置假象、同步采样混叠及离散稳定边界。下一阶段 \textbf{E2（\texttt{L18\_STM32G4\_HW\_Realistic.slx}）} 将在物理与传感接口层引入 \textbf{12 位 SAR ADC 量化/零漂、3 $\mu$s 硬件死区与低速死区补偿、以及编码器 M-T 测速滞后}。
+
+\end{document}

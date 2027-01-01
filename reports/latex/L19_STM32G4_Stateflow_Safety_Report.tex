@@ -1,0 +1,164 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[UTF8,fontset=windows]{ctex}
+\usepackage[top=1.55cm,bottom=1.55cm,left=1.9cm,right=1.9cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{fancyhdr}
+\renewcommand{\arraystretch}{1.25}
+
+\setmainfont{Times New Roman}
+\setCJKmainfont{SimSun}
+\setCJKsansfont{SimHei}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\songti 永磁同步电机矢量控制工程化进阶报告（E3 / L19）}
+\fancyhead[R]{\small\textrm{STM32G4 Stateflow} 安全状态机与硬件封波保护}
+\fancyfoot[C]{\small 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.5pt}
+
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{2em}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{6pt}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{totalnumber}{5}
+
+\title{\vspace{-1.0cm}\heiti\Large 永磁同步电机矢量控制工程化报告（E3）\\[4pt]
+\large 基于 \textrm{STM32G4} 的 \textrm{Stateflow} 安全状态机与 \textrm{TIM Break} 硬件封波保护}
+\author{\songti 仿真模型：\texttt{L19\_STM32G4\_Stateflow\_Safety.slx}（基于 \texttt{L18} 硬件逼真闭环扩展）}
+\date{\small\textrm{2027-01-01}}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\vspace{-0.4cm}
+
+\section{\heiti 工程背景与系统安全架构}
+
+在前两阶段（E1 离散双速率 \texttt{single} 浮点控制、E2 12 位 SAR ADC / $3\ \mu\text{s}$ 死区 / 4096 CPR 编码器硬件逼真化）中，系统均采用“上电直接全速闭环”模式。然而在真实 \textrm{STM32G4} 驱动板上，若缺少规范的上电自检与分级故障保护，ADC 零漂未校准会引发剧烈转矩脉动，转子初始电角度未知可能导致起动反转飞车，而发生相间短路时若仅靠软件轮询，功率管在 CPU 响应前即已过流击穿。
+
+为此，E3 在 \texttt{L18} 模型基础上构建了 \texttt{L19\_STM32G4\_Stateflow\_Safety.slx}（0 个 \texttt{Fcn} 模块，1 个 \textrm{Stateflow} 状态图，连续求解器最大步长 $5\ \mu\text{s}$ 以彻底消除 $10\text{ kHz}$ PWM 载波混叠），整体双层安全架构如图~\ref{fig:arch} 所示：
+\begin{enumerate}
+    \item \textbf{软件安全监控状态机（\texttt{FOC\_Safety\_Supervisor}，\textrm{Stateflow @ 1 kHz}）}：管理 \texttt{INIT}（$5\text{ ms}$ 上电自检）$\to$ \texttt{ADC\_CALIB}（$15\text{ ms}$ 关波采零漂）$\to$ \texttt{ROTOR\_ALIGN}（$25\text{ ms}$ 注入 $i_d^* = 3.0\text{ A}$ 直流预定位）$\to$ \texttt{RUN}（闭环运行）四步时序，并实时监测母线过压（$>380\text{ V}$）、欠压（$<200\text{ V}$）、超速（$>2600\text{ r/min}$）与硬件过流锁存信号；
+    \item \textbf{硬件比较器封波门（\texttt{HW\_TIM\_Break\_Gate}，$<5\ \mu\text{s}$ 硬件直通锁存）}：模拟 \textrm{STM32G4} 内部模拟比较器直连高级定时器 \texttt{TIM1\_BKIN} 引脚——绕过 ADC 与 CPU，一旦物理相电流 $\max(|i_a|,|i_b|,|i_c|) > 18\text{ A}$ 瞬间锁存并切断 PWM。
+\end{enumerate}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/L19_STM32G4_Safety_Architecture.pdf}
+    \vspace{-4pt}
+    \caption{E3（\texttt{L19}）\textrm{STM32G4 Stateflow} 软件监控与 \textrm{TIM Break} 硬件封波双层安全架构}
+    \label{fig:arch}
+\end{figure}
+
+\section{\heiti 三场景主实验验证与波形分析}
+
+脚本 \texttt{run\_L19\_experiments.m} 对 \texttt{L19} 模型执行了三组核心工况验证（图~\ref{fig:main} 与表~\ref{tab:main}）：场景 1 检验正常上电四步时序与 $110\text{ ms}$ 突加 $2\text{ N}\cdot\text{m}$ 负载；场景 2 在 $130\text{ ms}$ 注入母线过压 $311\text{ V} \to 410\text{ V}$；场景 3 在 $130\text{ ms}$ 注入 $25\text{ A}$ 相间短路过流尖峰。
+
+\begin{table}[!htbp]
+    \centering
+    \caption{E3 三场景核心安全保护量化验收汇总（\texttt{L19\_STM32G4\_Stateflow\_Safety.slx}）}
+    \label{tab:main}
+    \small
+    \begin{tabular}{p{3.1cm}p{4.6cm}p{3.5cm}cc}
+        \hline
+        \textbf{实验场景} & \textbf{触发事件与工况} & \textbf{状态切换与响应耗时} & \textbf{故障码} & \textbf{稳态 / 末态转速} \\
+        \hline
+        场景 1：正常上电 & $50\text{ ms}$ 起动至 $1000\text{ r/min}$，$110\text{ ms}$ 突加 $2\text{ N}\cdot\text{m}$ & \texttt{ALIGN} 段 $i_d$ 均值 \textbf{3.00 A}，无缝切 \texttt{RUN} & \texttt{0} & $996.8\text{ r/min}$ \\
+        场景 2：母线过压 & $130\text{ ms}$ 母线阶跃 $311\to 410\text{ V}$（超 $380\text{ V}$） & \textrm{Stateflow} 切 \texttt{FAULT\_SAFE} 耗时 \textbf{0.00 ms} & \texttt{2} & $-226.2\text{ r/min}$ \\
+        场景 3：硬件过流 & $130\text{ ms}$ 注入 $25\text{ A}$ 尖峰（超 $18\text{ A}$ 比较器） & \texttt{TIM Break} 硬件锁存 \textbf{$<5\ \mu\text{s}$}（0 拍延迟） & \texttt{1} & $-226.2\text{ r/min}$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.76\textwidth]{figures/L19_STM32G4_Safety_Experiments.png}
+    \vspace{-4pt}
+    \caption{E3 三场景仿真对比：（a）正常上电四步时序与 $3\text{ A}$ 预定位；（b）三场景转速对比；（c）过压保护封波；（d）硬件 \textrm{TIM Break} 过流锁存}
+    \label{fig:main}
+\end{figure}
+
+由图~\ref{fig:main}(a) 可见，状态机严格在 $0\sim 6\text{ ms}$（\texttt{INIT}）、$6\sim 22\text{ ms}$（\texttt{CALIB}）保持 $i_d = 0\text{ A}$ 与封波状态；在 $22\sim 48\text{ ms}$（\texttt{ALIGN}）精准建立 $3.00\text{ A}$ 直流定位电流；$48\text{ ms}$ 进入 \texttt{RUN} 后平滑归零，无任何电流尖峰。图~\ref{fig:main}(c)(d) 表明，当 $130\text{ ms}$ 故障触发并将 $S_a=S_b=S_c=0$ 锁死时，三相逆变器进入\textbf{下桥臂全导通的 ASC 主动短路制动状态}，旋转反电势在短路绕组中激起 $9.47\text{ A}$ 制动脉冲，仅用 $13.9\text{ ms}$ 即把 $960\text{ r/min}$ 刹停过零；随后受 $2\text{ N}\cdot\text{m}$ 恒定外载反拖，稳定在 $-226.2\text{ r/min}$ 的电磁阻尼平衡点。
+
+\section{\heiti 深度工程探讨与专题对比实验}
+
+为透彻掌握电驱功能安全的核心机理，脚本 \texttt{run\_L19\_deep\_experiments.m} 针对三个典型工程痛点开展了量化对比实验。
+
+\subsection{\heiti 问题 1：安全停机策略抉择——ASC 主动短路制动 vs Freewheel 全关管自由滑行}
+
+发生故障封波时，车规与工业电驱面临两种安全状态（Safe State）选择：\textbf{ASC（Active Short Circuit，上或下桥臂三管全通）}与 \textbf{Freewheel（全 6 管关断高阻态）}。实测对比（图~\ref{fig:q1}）揭示了两者在低速制动与高速母线过压两方面的本质差异：
+\begin{itemize}
+    \item \textbf{制动与防飞车能力}：空载 $1000\text{ r/min}$ 封波时，ASC 仅用 \textbf{19.5 ms} 即降至 $100\text{ r/min}$ 以下（$90\text{ ms}$ 后余速 $43.3\text{ r/min}$），而 Freewheel 仅靠机械阻尼（$\tau_m = J/B = 125\text{ ms}$），$90\text{ ms}$ 后仍余 \textbf{489.1 r/min}。在 $2\text{ N}\cdot\text{m}$ 恒定势能负载（如升降机/坡道）下，ASC 凭借电磁阻尼将反转末速牢牢钳位在 \textbf{$-227.9\text{ r/min}$}，而 Freewheel 彻底失去电磁制动力，$90\text{ ms}$ 内即加速失控至 \textbf{$-757.5\text{ r/min}$}。
+    \item \textbf{高速不可控整流（UGO）过压风险}：当永磁电机高速旋转时，线反电势峰值 $E_{\text{ll,pk}} = \sqrt{3}\,p_n\,\omega_m\,\psi_f$ 随转速线性增长。一旦超过母线电压 $U_{\text{dc}} = 311\text{ V}$，若采取全关管 Freewheel，反并联续流二极管会构成不可控整流桥向母线电容倒灌能量，瞬间击穿电容。对本电机而言，UGO 临界转速为：
+    \[
+        n_{\text{UGO}} = \frac{30}{\pi}\cdot\frac{U_{\text{dc}}}{\sqrt{3}\,p_n\,\psi_f} = \frac{30}{\pi}\cdot\frac{311}{\sqrt{3}\times 4\times 0.175} \approx \mathbf{2449.5\text{ r/min}}
+    \]
+    因此工程准则为：\textbf{高于 $n_{\text{UGO}}$（弱磁高速区）必须切入 ASC 主动短路以防炸母线电容；低速轻载区可视热容量与机械冲击需求切换为 Freewheel。}
+\end{itemize}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/L19_Q1_ASC_vs_Freewheel.png}
+    \vspace{-4pt}
+    \caption{专题实验 Q1：（a）$130\text{ ms}$ 故障封波后 ASC 与 Freewheel 转速对比；（b）高速全关管不可控整流（UGO）过压临界转速边界}
+    \label{fig:q1}
+\end{figure}
+
+\subsection{\heiti 问题 2：直流预定位的 $180^\circ$ 磁极死点与两段式破死点策略}
+
+上电预定位施加 $d$ 轴直流电流 $i_d^* = 3.0\text{ A}$（$\theta_{\text{cmd}} = 0^\circ$），电磁转矩为 $T_e = 1.5\,p_n\,\psi_f\,I_{\text{al}}\sin(\theta_{\text{cmd}} - \theta_e)$，使转子磁极自动拉向稳定平衡点 $\theta_e = 0^\circ$。但若转子初始恰好停在 $\theta_{e0} = 180^\circ$（不稳定平衡死点），$\sin(-180^\circ) = 0$，转矩为零导致永久卡死；即使在 $179.5^\circ$，前 $50\text{ ms}$ 仍滞留在 $122.3^\circ$ 缓慢蠕动（图~\ref{fig:q2}(a)）。此外，由于机械阻尼较小（$\zeta \approx 0.036$），转子呈现明显欠阻尼摆动。
+
+工程标准解法是\textbf{两段式破死点预定位}（图~\ref{fig:q2}(b)）：先在 $+90^\circ$ 方向（$q$ 轴）施加定位电流 $40\text{ ms}$，对 $180^\circ$ 死点产生最大切向力矩将其一脚踢出（$40\text{ ms}$ 已拉至 $32.7^\circ$），随后再切回 $0^\circ$ 锁零，彻底消除 $180^\circ$ 死点隐患；实际工程中还常配合电流斜坡软起动与 $300\sim 500\text{ ms}$ 驻留时间以抑制机械摆动。
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/L19_Q2_Align_Deadzone.png}
+    \vspace{-4pt}
+    \caption{专题实验 Q2：（a）单段 $0^\circ$ 预定位在 $180^\circ$ 死点卡死与欠阻尼摆动；（b）两段式（$90^\circ\to 0^\circ$）彻底破解死点}
+    \label{fig:q2}
+\end{figure}
+
+\subsection{\heiti 问题 3：硬件 \textrm{TIM Break}（$<5\ \mu\text{s}$）与软件过流保护的分级配合}
+
+发生母线直通或相间短路时，短路电流以 $\mathrm{d}i/\mathrm{d}t \approx U_{\text{dc}}/L_s$ 飙升。表~\ref{tab:q3} 与图~\ref{fig:q3} 对比了三级保护延迟（硬件比较器 $5\ \mu\text{s}$、软件 $10\text{ kHz}$ 电流环中断 $100\ \mu\text{s}$、软件 $1\text{ kHz}$ \textrm{Stateflow} 状态机 $1\text{ ms}$）在本课题实验室电机（$L_s = 8.5\text{ mH}$）与工业低电感伺服/电驱电机（$L_s = 1.0\text{ mH}$）上的短路峰值电流：
+
+\begin{table}[!htbp]
+    \centering
+    \caption{三级过流保护响应延迟与短路电流峰值量化对比（触发阈值 $I_{\text{th}} = 18\text{ A}$，$U_{\text{sc}} = 311\text{ V}$）}
+    \label{tab:q3}
+    \small
+    \begin{tabular}{lccc}
+        \hline
+        \textbf{保护层级与通道} & \textbf{最坏响应延迟} & \textbf{本课题电机（$8.5\text{ mH}$）峰值} & \textbf{工业低电感电机（$1.0\text{ mH}$）峰值} \\
+        \hline
+        硬件比较器 + \texttt{TIM1\_BKIN} & $5\ \mu\text{s}$ & \textbf{18.2 A}（安全钳位） & \textbf{19.6 A}（安全钳位） \\
+        软件 $10\text{ kHz}$ 电流环 ISR & $100\ \mu\text{s}$ & $21.0\text{ A}$（轻微过冲） & $48.4\text{ A}$（逼近器件裕量） \\
+        软件 $1\text{ kHz}$ \textrm{Stateflow} & $1.0\text{ ms}$ & $43.9\text{ A}$（超额 2.4 倍） & \textbf{289.3 A}（远超 100 A 瞬间炸管！） \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/L19_Q3_HW_vs_SW_OC.png}
+    \vspace{-4pt}
+    \caption{专题实验 Q3：三级过流保护响应延迟对短路电流峰值的影响（a）$8.5\text{ mH}$ 实验室电机；（b）$1.0\text{ mH}$ 工业低电感电机}
+    \label{fig:q3}
+\end{figure}
+
+\section{\heiti 工程结论与向 E4（代码生成与 SIL 验证）的衔接}
+
+\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{
+\textbf{E3 核心工程验收结论}：
+（1）\textrm{Stateflow} 状态机规范了 \texttt{INIT} $\to$ \texttt{CALIB} $\to$ \texttt{ALIGN} $\to$ \texttt{RUN} $\to$ \texttt{FAULT\_SAFE} 上电与容错闭环，但绝不能替代微秒级硬件过流封波，必须与 \textrm{STM32G4} \texttt{COMP+TIM1\_BKIN} 形成\textbf{“硬件微秒级瞬断 + 软件毫秒级诊断锁存”}的纵深防御；
+（2）高速故障封波需评估 $n_{\text{UGO}} = 2449.5\text{ r/min}$ 不可控整流边界，合理选配 ASC 与 Freewheel；
+（3）两段式（$90^\circ\to 0^\circ$）预定位可彻底规避 $180^\circ$ 磁极死点。下一阶段 \textbf{E4（\texttt{L20}）} 将把 \texttt{L19} 中的全部数字控制与安全状态机打包为独立 \texttt{FOC\_Controller\_STM32G4} 子系统，使用 \textrm{Embedded Coder} 生成 \textrm{ANSI C} 代码并完成 \textrm{SIL} 软件在环闭环验收。
+}}
+
+\end{document}

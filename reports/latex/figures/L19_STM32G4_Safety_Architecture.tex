@@ -1,0 +1,101 @@
+\documentclass[11pt]{article}
+\usepackage[UTF8,fontset=windows]{ctex}
+\usepackage[paperwidth=52cm,paperheight=26cm,margin=1.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+\pagestyle{empty}
+
+\begin{document}
+\begin{tikzpicture}[
+    >=Stealth,
+    line width=0.95pt,
+    font=\small,
+    blk/.style={
+        rectangle, draw=black, fill=white, rounded corners=2pt,
+        minimum width=3.1cm, minimum height=1.6cm, align=center, inner sep=6pt
+    },
+    hi/.style={
+        rectangle, draw=black, line width=1.25pt, fill=black!10, rounded corners=2pt,
+        minimum width=4.8cm, minimum height=1.7cm, align=center, inner sep=7pt
+    },
+    zone/.style={
+        rectangle, draw=black!55, dashed, line width=0.8pt, rounded corners=4pt,
+        inner sep=18pt, fill=black!2
+    },
+    wlbl/.style={font=\normalsize, fill=white, inner sep=2.5pt}
+]
+
+% ===== 上排: E3 新增软件安全状态机 + 硬件 TIM Break 封波门 =====
+\node[hi, minimum width=6.2cm] (sf) at (4.4, 4.8)
+    {\textbf{[新增 1] Stateflow 安全监控状态机}\\[3pt]
+     \texttt{INIT} $\to$ \texttt{CALIB} $\to$ \texttt{ALIGN} $\to$ \texttt{RUN} $\to$ \texttt{FAULT}\\[2pt]
+     \scriptsize 1 kHz \texttt{single} | 过压/欠压/超速/过流锁存};
+
+\node[hi, minimum width=5.2cm] (brk) at (16.4, 4.8)
+    {\textbf{[新增 2] 硬件比较器 + TIM Break}\\[3pt]
+     $\max(|i_a|,|i_b|,|i_c|) > 18\text{ A}$\\[2pt]
+     \scriptsize 硬件直通锁存 ($<5\ \mu\text{s}$), 绕过 CPU 封波};
+
+% ===== 下排: 核心 FOC 通道 + 逆变器 + PMSM =====
+\node[blk] (m6) at (0.0, 0.4)
+    {\textbf{M06 转速环}\\[2pt] 1 kHz \texttt{single}\\[1pt] \scriptsize 门控 $i_q^*\cdot\texttt{run\_en}$};
+
+\node[blk] (m5) at (5.2, 0.4)
+    {\textbf{M05 电流环 + 反 Park}\\[2pt] 10 kHz \texttt{single}\\[1pt] \scriptsize 预定位 $i_d^*=3\text{ A}$};
+
+\node[blk] (m7) at (10.4, 0.4)
+    {\textbf{M07 SVPWM}\\[2pt] 10 kHz 载波\\[1pt] \scriptsize 含死区补偿};
+
+\node[blk] (m8) at (16.4, 0.4)
+    {\textbf{M08 逆变器 + 死区}\\[2pt] $T_d=3\ \mu\text{s}$\\[1pt] \scriptsize $S_{abc}=0\Rightarrow$ ASC 短路};
+
+\node[blk] (pmsm) at (22.6, 0.4)
+    {\textbf{PMSM 本体}\\[2pt] 三相白箱模型\\[1pt] \scriptsize 连续域 ($5\ \mu\text{s}$ 上限)};
+
+% ===== 底层反馈 =====
+\node[blk, minimum width=5.4cm, minimum height=1.25cm] (sens) at (13.2, -2.8)
+    {\textbf{12 位 ADC 采样 + 4096 CPR 编码器}\\[2pt]
+     \scriptsize $\hat{i}_{a,b,c}, \hat{n}_{\text{fb}}, \hat{\theta}_e$ (10 kHz / 1 kHz)};
+
+% ===== 主通道连线 =====
+\draw[->] (-3.0, 0.4) -- node[wlbl, above=3pt] {$n^*$} (m6.west);
+\draw[->] (m6.east) -- node[wlbl, above=3pt] {$i_q^*$} (m5.west);
+\draw[->] (m5.east) -- node[wlbl, above=3pt] {$u_\alpha^*, u_\beta^*$} (m7.west);
+\draw[->] (m7.east) -- node[wlbl, above=3pt] {$S_{a,b,c}^{\text{raw}}$} (m8.west);
+\draw[->] (m8.east) -- node[wlbl, above=3pt] {$u_{a,b,c}$} (pmsm.west);
+
+% ===== Stateflow 控制下发连线 =====
+\draw[->] ($(sf.south west)+(0.8,0)$) |- node[wlbl, pos=0.35, left=3pt] {\texttt{run\_en}} ($(m6.north)+(0,0.6)$) -- (m6.north);
+\draw[->] ($(sf.south)+(0.8,0)$) -- node[wlbl, right=3pt] {\texttt{align\_id\_ref}} (m5.north);
+
+% ===== Stateflow <-> TIM Break 双向联锁 (宽间距, 文字完全不拥挤) =====
+\draw[->] ($(sf.east)+(0,0.40)$) -- node[wlbl, above=3pt] {\texttt{pwm\_en} (软件使能)} ($(brk.west)+(0,0.40)$);
+\draw[->] ($(brk.west)+(0,-0.40)$) -- node[wlbl, below=3pt] {\texttt{hw\_trip} (硬件过流锁存)} ($(sf.east)+(0,-0.40)$);
+
+% ===== TIM Break 封锁 M08 PWM =====
+\draw[->, line width=1.25pt] (brk.south) -- node[wlbl, right=3pt] {封波门控 $S_{a,b,c}$} (m8.north);
+
+% ===== 反馈闭环 + 物理电流直通比较器 =====
+\draw[->] (pmsm.south) |- node[wlbl, pos=0.72, above=3pt] {$i_{a,b,c}, \theta_e, n$} (sens.east);
+\draw[->] (sens.west) -| node[wlbl, pos=0.38, above=3pt] {$\hat{i}_{dq}, \hat{n}_{\text{fb}}$} (m6.south);
+\draw[->] ($(sens.west)+(0,0.22)$) -| (m5.south);
+
+% 物理三相电流直接送入硬件比较器 (不经 ADC / CPU)
+\draw[->, dashed, line width=1.0pt] (pmsm.north) |- node[wlbl, pos=0.62, above=3pt] {物理相电流 $i_{a,b,c}$ (不经 CPU)} (brk.east);
+
+% 母线过压/转速故障监测送入 Stateflow
+\draw[->, dashed] (-2.6, 4.8) -- node[wlbl, above=3pt] {$U_{\text{dc}}, \hat{n}_{\text{fb}}$} (sf.west);
+
+% ===== 分区虚线框 =====
+\begin{scope}[on background layer]
+    \node[zone, fit=(sf)(m6)(m5)(m7)] (z_sw) {};
+    \node[font=\small\bfseries, fill=white, inner sep=3pt] at (z_sw.north)
+        {STM32G4 数字控制与 Stateflow 软件安全区 (10 kHz / 1 kHz)};
+    \node[zone, fit=(brk)(m8)(pmsm)] (z_hw) {};
+    \node[font=\small\bfseries, fill=white, inner sep=3pt] at (z_hw.north)
+        {模拟硬件保护 (TIM Break) 与三相功率硬件区};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}
