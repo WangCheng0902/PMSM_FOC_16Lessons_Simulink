@@ -145,5 +145,6 @@ legend('正方形限幅', '圆形限幅', 'Location', 'best');
 
 out_png = fullfile(fig_dir, 'L17_STM32G4_Experiments.png');
 exportgraphics(fig, out_png, 'Resolution', 200);
+export_vector_fig(fig, strrep(out_png, '.png', '.pdf'));
 close(fig);
 fprintf('\n已导出实验对比图: %s\n', out_png);

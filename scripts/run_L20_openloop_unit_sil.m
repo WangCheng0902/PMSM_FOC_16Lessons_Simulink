@@ -143,6 +143,7 @@ legend('\Delta i_d (SIL - MIL)', '\Delta i_q (SIL - MIL)', 'Location', 'northwes
 
 out_png = fullfile(fig_dir, 'L20_Q1_OpenLoop_Unit_SIL.png');
 exportgraphics(f, out_png, 'Resolution', 240);
+export_vector_fig(f, strrep(out_png, '.png', '.pdf'));
 copyfile(out_png, fullfile(art_dir, 'L20_Q1_OpenLoop_Unit_SIL.png'));
 close(f);
 fprintf('\n已导出开环单元 SIL 验证图: %s\n', out_png);

@@ -104,6 +104,7 @@ legend('A 相电流 i_a', '硬件 Break 锁存 (×3)', 'Location', 'northeast');
 
 out_png = fullfile(fig_dir, 'L19_STM32G4_Safety_Experiments.png');
 exportgraphics(fig, out_png, 'Resolution', 200);
+export_vector_fig(fig, strrep(out_png, '.png', '.pdf'));
 copyfile(out_png, fullfile(art_dir, 'L19_STM32G4_Safety_Experiments.png'), 'f');
 close(fig);
 fprintf('\n已导出 E3 实验对比图: %s\n', out_png);

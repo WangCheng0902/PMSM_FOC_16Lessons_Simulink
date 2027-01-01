@@ -74,6 +74,7 @@ title('(b) 过零局部放大: 0.05 A 平滑 vs 0.01 A 受噪抖振');
 legend(sprintf('0.05 A (%.1f%%)', thdQ1(3)), sprintf('0.01 A (%.1f%%)', thdQ1(4)), 'Location', 'southeast');
 
 exportgraphics(fig1, fullfile(fig_dir, 'L18_Q1_DeadtimeBand.png'), 'Resolution', 200);
+export_vector_fig(fig1, fullfile(fig_dir, 'L18_Q1_DeadtimeBand.pdf'));
 copyfile(fullfile(fig_dir, 'L18_Q1_DeadtimeBand.png'), fullfile(art_dir, 'L18_Q1_DeadtimeBand.png'), 'f');
 close(fig1);
 
@@ -124,6 +125,7 @@ title('(b) 转矩频谱: 不对称零漂精确激发 66.7 Hz (1 倍电频)');
 legend('不对称零漂', '三相对称零漂', 'Location', 'northeast');
 
 exportgraphics(fig2, fullfile(fig_dir, 'L18_Q2_ADCOffsetGain.png'), 'Resolution', 200);
+export_vector_fig(fig2, fullfile(fig_dir, 'L18_Q2_ADCOffsetGain.pdf'));
 copyfile(fullfile(fig_dir, 'L18_Q2_ADCOffsetGain.png'), fullfile(art_dir, 'L18_Q2_ADCOffsetGain.png'), 'f');
 close(fig2);
 
@@ -174,6 +176,7 @@ title('(b) 稳态测速对比: 50 Hz 兼顾平滑与稳定');
 legend(labels3, 'Location', 'southwest');
 
 exportgraphics(fig3, fullfile(fig_dir, 'L18_Q3_EncoderLPF.png'), 'Resolution', 200);
+export_vector_fig(fig3, fullfile(fig_dir, 'L18_Q3_EncoderLPF.pdf'));
 copyfile(fullfile(fig_dir, 'L18_Q3_EncoderLPF.png'), fullfile(art_dir, 'L18_Q3_EncoderLPF.png'), 'f');
 close(fig3);
 fprintf('\n全部 3 组 E2 专题实验图已导出完成!\n');

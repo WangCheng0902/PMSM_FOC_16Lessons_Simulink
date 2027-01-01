@@ -97,6 +97,7 @@ title('(b) 高速全关管不可控整流 (UGO) 过压风险边界');
 text(2550, 390, {'UGO 危险区:', '反电势 > U_{dc}', '二极管反充炸电容!'}, 'Color', [0.75 0 0], 'FontSize', 8.5, 'FontWeight', 'bold');
 
 exportgraphics(f1, fullfile(fig_dir, 'L19_Q1_ASC_vs_Freewheel.png'), 'Resolution', 240);
+export_vector_fig(f1, fullfile(fig_dir, 'L19_Q1_ASC_vs_Freewheel.pdf'));
 copyfile(fullfile(fig_dir, 'L19_Q1_ASC_vs_Freewheel.png'), fullfile(art_dir, 'L19_Q1_ASC_vs_Freewheel.png'));
 close(f1);
 
@@ -144,6 +145,7 @@ legend('单段 0° (\theta_{e0}=180° 卡死)', '两段式 (\theta_{e0}=180° �
        'Location', 'southeast', 'FontSize', 8.5);
 
 exportgraphics(f2, fullfile(fig_dir, 'L19_Q2_Align_Deadzone.png'), 'Resolution', 240);
+export_vector_fig(f2, fullfile(fig_dir, 'L19_Q2_Align_Deadzone.pdf'));
 copyfile(fullfile(fig_dir, 'L19_Q2_Align_Deadzone.png'), fullfile(art_dir, 'L19_Q2_Align_Deadzone.png'));
 close(f2);
 
@@ -218,6 +220,7 @@ xlabel('短路后时间 t / ms'); ylabel('短路电流 i_{sc} / A');
 title('(b) 典型伺服/电驱低电感电机 (L_s = 1.0 mH, di/dt \approx 311 A/ms)');
 
 exportgraphics(f3, fullfile(fig_dir, 'L19_Q3_HW_vs_SW_OC.png'), 'Resolution', 240);
+export_vector_fig(f3, fullfile(fig_dir, 'L19_Q3_HW_vs_SW_OC.pdf'));
 copyfile(fullfile(fig_dir, 'L19_Q3_HW_vs_SW_OC.png'), fullfile(art_dir, 'L19_Q3_HW_vs_SW_OC.png'));
 close(f3);
 

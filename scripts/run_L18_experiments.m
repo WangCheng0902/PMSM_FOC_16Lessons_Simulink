@@ -148,5 +148,6 @@ legend('裸差分 (14.65 rpm 台阶)', '50 Hz LPF 滤波', 'Location', 'southeas
 
 out_png = fullfile(fig_dir, 'L18_STM32G4_HW_Experiments.png');
 exportgraphics(fig, out_png, 'Resolution', 200);
+export_vector_fig(fig, strrep(out_png, '.png', '.pdf'));
 close(fig);
 fprintf('\n已导出 E2 实验对比图: %s\n', out_png);

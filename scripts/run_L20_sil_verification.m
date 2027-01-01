@@ -217,6 +217,7 @@ legend('\Delta i_q (SIL - MIL)', '\Delta i_d (SIL - MIL)', 'Location', 'northeas
 
 out_png = fullfile(fig_dir, 'L20_STM32G4_SIL_Verification.png');
 exportgraphics(f, out_png, 'Resolution', 240);
+export_vector_fig(f, strrep(out_png, '.png', '.pdf'));
 copyfile(out_png, fullfile(art_dir, 'L20_STM32G4_SIL_Verification.png'));
 close(f);
 fprintf('\n已导出 E4 MIL/SIL 对比图: %s\n', out_png);
